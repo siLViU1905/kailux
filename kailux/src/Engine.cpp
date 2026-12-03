@@ -67,7 +67,7 @@ namespace kailux
                                               mControlledCamera(other.mControlledCamera),
                                               mInputSource(other.mInputSource),
                                               mMouseLookActive(other.mMouseLookActive),
-                                              mSimulationStartPending(other.mSimulationStartPending),
+                                              mSimulationStartRequestedAt(other.mSimulationStartRequestedAt),
                                               mBuiltinCameraControl(other.mBuiltinCameraControl),
                                               mStartSimulationOnAttach(other.mStartSimulationOnAttach),
                                               mScrollDelta(other.mScrollDelta),
@@ -131,7 +131,7 @@ namespace kailux
             mControlledCamera = other.mControlledCamera;
             mInputSource = other.mInputSource;
             mMouseLookActive = other.mMouseLookActive;
-            mSimulationStartPending = other.mSimulationStartPending;
+            mSimulationStartRequestedAt = other.mSimulationStartRequestedAt;
             mBuiltinCameraControl = other.mBuiltinCameraControl;
             mStartSimulationOnAttach = other.mStartSimulationOnAttach;
             mScrollDelta = other.mScrollDelta;
@@ -450,7 +450,7 @@ namespace kailux
 
     void Engine::StartSimulation(Scene &scene)
     {
-        mSimulationStartPending = false;
+        mSimulationStartRequestedAt.reset();
         scene.UpdateCameras();
         mPhysicsSystem.SetSimulationState(scene, SimulationState::Running);
         mAudioSystem.SetSimulationState(scene, SimulationState::Running);
@@ -1047,7 +1047,7 @@ namespace kailux
 
     void Engine::DetachScene(Scene &scene)
     {
-        mSimulationStartPending = false;
+        mSimulationStartRequestedAt.reset();
         mBuiltinCameraControl = true;
         mPhysicsSystem.SetSimulationState(scene, SimulationState::Paused);
         mScriptSystem.SetSimulationState(scene, SimulationState::Paused);
@@ -1118,7 +1118,7 @@ namespace kailux
     {
         if (state == SimulationState::Paused)
         {
-            mSimulationStartPending = false;
+            mSimulationStartRequestedAt.reset();
             mPhysicsSystem.SetSimulationState(scene, state);
             mAudioSystem.SetSimulationState(scene, state);
             mScriptSystem.SetSimulationState(scene, state);
@@ -1132,8 +1132,16 @@ namespace kailux
         }
         if (!IsSceneReady(scene))
         {
-            mSimulationStartPending = true;
-            mOnInfoLog("Simulation start deferred until all scene assets are loaded");
+            if (!mSimulationStartRequestedAt)
+            {
+                mSimulationStartRequestedAt = Clock::now();
+                mOnInfoLog(std::format(
+                    "Scene '{}' waiting to start simulation (mesh jobs pending={}, texture jobs pending={}, "
+                    "transfers pending={}, entities pending upload={})",
+                    scene.GetName(), !mAssetPipeline.IsIdle(), !mMaterialTextureSystem.IsIdle(),
+                    mTransferManager.HasPending(), scene.GetEntityCount<PendingUploadComponent>()
+                ));
+            }
             return true;
         }
 
@@ -2285,10 +2293,12 @@ namespace kailux
         mMaterialTextureSystem.Update(scene);
         mDeferredResourceEraser.Tick();
 
-        if (mSimulationStartPending && IsSceneReady(scene))
+        if (mSimulationStartRequestedAt && IsSceneReady(scene))
         {
+            const auto requestedAt{*mSimulationStartRequestedAt};
             StartSimulation(scene);
-            mOnInfoLog("All scene assets loaded, simulation started");
+            mOnInfoLog(std::format("Scene '{}' started simulation after {:.1f} ms",
+                                   scene.GetName(), Clock::get_elapsed<float, TimeType::Milliseconds>(requestedAt)));
         }
 
         const bool scriptsHaveInput{
