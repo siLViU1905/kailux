@@ -1,14 +1,16 @@
 #include "UIWidgets.h"
 
+#include "EditorTheme.h"
+
 namespace kailux::widgets
 {
     bool section(std::string_view label, bool defaultOpen)
     {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.f, 8.f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
-        ImGui::PushStyleColor(ImGuiCol_Header,        ImVec4(1.f, 1.f, 1.f, 0.035f));
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(1.f, 1.f, 1.f, 0.055f));
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive,  ImVec4(1.f, 1.f, 1.f, 0.075f));
+        ImGui::PushStyleColor(ImGuiCol_Header, editor_theme::kRaised);
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, editor_theme::rgba(0x303C48));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, editor_theme::rgba(0x35534F));
 
         ImGui::Spacing();
         const bool open{ImGui::CollapsingHeader(label.data(), defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None)};
@@ -131,9 +133,9 @@ namespace kailux::widgets
             const bool active{current == i};
             if (active)
             {
-                ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.91f, 0.64f, 0.29f, 0.30f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.91f, 0.64f, 0.29f, 0.38f));
-                ImGui::PushStyleColor(ImGuiCol_Text,          ImVec4(0.98f, 0.82f, 0.60f, 1.f));
+                ImGui::PushStyleColor(ImGuiCol_Button, editor_theme::rgba(0x345551));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, editor_theme::rgba(0x40655E));
+                ImGui::PushStyleColor(ImGuiCol_Text, editor_theme::kAccent);
             }
 
             if (ImGui::Button(items[i].data(), ImVec2(width, 0.f)) && !active)

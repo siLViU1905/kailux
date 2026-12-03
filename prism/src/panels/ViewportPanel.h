@@ -36,14 +36,14 @@ namespace kailux
     private:
         static MousePosition compute_relative_mouse_pos(ImVec2 minBound, ImVec2 viewportSize, glm::ivec2 textureExtent);
 
-        void RenderSimulationIndicator(ImVec2 minBound, ImVec2 viewportSize);
+        bool RenderSimulationIndicator(ImVec2 minBound, ImVec2 viewportSize);
 
         void UpdateEditorCamera(Scene& scene, bool hovered);
         void RenderViewGizmo(Scene& scene, ImVec2 minBound, ImVec2 viewportSize) const;
 
         static void apply_orbit(CameraComponent& camera, glm::vec3 target, float distance);
 
-        static constexpr float kViewGizmoSize{128.f};
+        static constexpr float kViewGizmoSize{92.f};
         static constexpr float kMinOrbitDistance{0.05f};
         static constexpr float kMaxOrbitDistance{500.f};
 

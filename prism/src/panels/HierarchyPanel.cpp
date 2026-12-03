@@ -1,22 +1,113 @@
 #include "HierarchyPanel.h"
 
+#include "EditorTheme.h"
+
 #include <imgui_internal.h>
 #include "imgui_backend/misc/imgui_stdlib.h"
 
+#include "UIWidgets.h"
+#include "components/entt/AudioSourceComponent.h"
+#include "components/entt/BuiltinCamera.h"
 #include "components/entt/CachedPhysicsData.h"
+#include "components/entt/CameraComponent.h"
 #include "components/entt/HierarchyComponent.h"
 #include "components/entt/MeshComponent.h"
+#include "components/entt/MeshSourceComponent.h"
+#include "components/entt/NativeScriptComponent.h"
+#include "components/entt/ParticleEmitterComponent.h"
 #include "components/entt/PhysicsComponent.h"
 #include "components/entt/TagComponent.h"
-#include "project_panel/ProjectPanel.h"
-#include "../UIWidgets.h"
-#include "components/entt/AudioSourceComponent.h"
-#include "components/entt/ParticleEmitterComponent.h"
-#include "components/entt/BuiltinCamera.h"
 #include "components/entt/WorldTransform.h"
+#include "components/gpu/DirectionalLightData.h"
+#include "components/gpu/PointLightData.h"
+#include "project_panel/ProjectPanel.h"
 
 namespace kailux
 {
+    namespace
+    {
+        const char* draw_entity_icon(ImDrawList& draw, ImVec2 center, float radius,
+                                     const entt::registry& registry, entt::entity entity)
+        {
+            const auto point{[center, radius](float x, float y)
+            {
+                return ImVec2{center.x + x * radius, center.y + y * radius};
+            }};
+            const float stroke{std::max(1.f, radius * 0.21f)};
+
+            if (registry.all_of<CameraComponent>(entity))
+            {
+                constexpr ImU32 kColor{IM_COL32(142, 189, 255, 255)};
+                draw.AddRect(point(-1.f, -.65f), point(.28f, .65f), kColor, 1.6f, stroke);
+                draw.AddQuad(point(.28f, -.26f), point(1.f, -.66f),
+                             point(1.f, .66f), point(.28f, .26f), kColor, stroke);
+                return "Camera";
+            }
+
+            if (registry.any_of<DirectionalLightData, PointLightData>(entity))
+            {
+                constexpr ImU32 kColor{IM_COL32(252, 206, 132, 255)};
+                const bool directional{registry.all_of<DirectionalLightData>(entity)};
+                draw.AddCircle(center, radius * .4f, kColor, 0, stroke);
+                constexpr ImVec2 kRays[]{{1.f, 0.f}, {0.f, 1.f}, {-1.f, 0.f}, {0.f, -1.f},
+                                         {.71f, .71f}, {-.71f, .71f}, {-.71f, -.71f}, {.71f, -.71f}};
+                const size_t count{directional ? std::size(kRays) : 4};
+                for (size_t i{}; i < count; ++i)
+                    draw.AddLine(point(kRays[i].x * .66f, kRays[i].y * .66f),
+                                 point(kRays[i].x, kRays[i].y), kColor, stroke);
+                return directional ? "Directional light" : "Point light";
+            }
+
+            if (registry.any_of<MeshComponent, MeshSourceComponent>(entity))
+            {
+                constexpr ImU32 kColor{IM_COL32(141, 228, 207, 255)};
+                const ImVec2 outline[]{point(0.f, -1.f), point(.88f, -.5f), point(.88f, .5f),
+                                       point(0.f, 1.f), point(-.88f, .5f), point(-.88f, -.5f)};
+                draw.AddPolyline(outline, static_cast<int>(std::size(outline)), kColor, stroke, ImDrawFlags_Closed);
+                draw.AddLine(outline[1], center, kColor, stroke);
+                draw.AddLine(outline[5], center, kColor, stroke);
+                draw.AddLine(outline[3], center, kColor, stroke);
+                return "Mesh";
+            }
+
+            if (registry.all_of<AudioSourceComponent>(entity))
+            {
+                constexpr ImU32 kColor{IM_COL32(218, 172, 245, 255)};
+                const ImVec2 speaker[]{point(-.95f, -.35f), point(-.58f, -.35f), point(.04f, -.86f),
+                                       point(.04f, .86f), point(-.58f, .35f), point(-.95f, .35f)};
+                draw.AddPolyline(speaker, static_cast<int>(std::size(speaker)), kColor, stroke, ImDrawFlags_Closed);
+                draw.PathArcTo(center, radius * .84f, -.66f, .66f);
+                draw.PathStroke(kColor, stroke);
+                return "Audio source";
+            }
+
+            if (registry.all_of<ParticleEmitterComponent>(entity))
+            {
+                constexpr ImU32 kColor{IM_COL32(248, 161, 181, 255)};
+                draw.AddQuadFilled(point(-.85f, .15f), point(-.25f, -.55f),
+                                   point(.35f, .15f), point(-.25f, .85f), kColor);
+                draw.AddCircleFilled(point(.56f, -.55f), radius * .28f, kColor);
+                draw.AddCircleFilled(point(.86f, .43f), radius * .16f, kColor);
+                return "Particle emitter";
+            }
+
+            if (registry.all_of<NativeScriptComponent>(entity))
+            {
+                constexpr ImU32 kColor{IM_COL32(175, 184, 255, 255)};
+                const ImVec2 left[]{point(-.42f, -.49f), point(-.96f, 0.f), point(-.42f, .49f)};
+                const ImVec2 right[]{point(.42f, -.49f), point(.96f, 0.f), point(.42f, .49f)};
+                draw.AddPolyline(left, static_cast<int>(std::size(left)), kColor, stroke);
+                draw.AddPolyline(right, static_cast<int>(std::size(right)), kColor, stroke);
+                draw.AddLine(point(.22f, -.78f), point(-.22f, .78f), kColor, stroke);
+                return "Script";
+            }
+
+            const auto color{ImGui::GetColorU32(editor_theme::kMuted)};
+            draw.AddQuad(point(0.f, -.73f), point(.73f, 0.f), point(0.f, .73f), point(-.73f, 0.f), color, stroke);
+            return "Entity";
+        }
+    }
+
     HierarchyPanel::HierarchyPanel() : mSelectedEntity(entt::null)
     {
     }
@@ -44,7 +135,18 @@ namespace kailux
         {
             auto &registry = scene.GetEntityRegistry();
 
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 4.f));
+            ImGui::BeginDisabled(mLocked);
+            if (ImGui::Button("+ Add entity", {-1.f, 0.f}))
+                ImGui::OpenPopup("CreateEntity");
+            ImGui::EndDisabled();
+            if (ImGui::BeginPopup("CreateEntity"))
+            {
+                RenderCreateMenu();
+                ImGui::EndPopup();
+            }
+            ImGui::Spacing();
+
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 2.f));
             ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 14.f);
 
             auto view = registry.view<TagComponent>();
@@ -68,45 +170,11 @@ namespace kailux
             if (!mLocked && ImGui::BeginPopupContextWindow("##hierarchy_options",
                                                ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
             {
-                if (ImGui::BeginMenu("New"))
+                if (ImGui::BeginMenu("Add entity"))
                 {
-                    if (ImGui::BeginMenu("Mesh"))
-                    {
-                        if (ImGui::MenuItem("Plane"))
-                            mOnNewMesh(MeshType::Plane);
-                        if (ImGui::MenuItem("Cube"))
-                            mOnNewMesh(MeshType::Cube);
-                        if (ImGui::MenuItem("Sphere"))
-                            mOnNewMesh(MeshType::Sphere);
-                        if (ImGui::MenuItem("Cone"))
-                            mOnNewMesh(MeshType::Cone);
-                        if (ImGui::MenuItem("Cylinder"))
-                            mOnNewMesh(MeshType::Cylinder);
-                        if (ImGui::MenuItem("Torus"))
-                            mOnNewMesh(MeshType::Torus);
-
-                        ImGui::EndMenu();
-                    }
-
-                    if (ImGui::BeginMenu("Light"))
-                    {
-                        if (ImGui::MenuItem("Point"))
-                            mOnNewLight(LightType::Point);
-                        ImGui::EndMenu();
-                    }
-
-                    if (ImGui::MenuItem("Camera"))
-                        mOnNewCamera();
-
-                    if (ImGui::MenuItem("Audio source"))
-                        mOnNewAudioSource();
-
-                    if (ImGui::MenuItem("Particle emitter"))
-                        mOnNewParticleEmitter();
-
+                    RenderCreateMenu();
                     ImGui::EndMenu();
                 }
-
                 ImGui::EndPopup();
             }
         }
@@ -295,6 +363,43 @@ namespace kailux
             ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Name already exists!");
     }
 
+    void HierarchyPanel::RenderCreateMenu()
+    {
+        if (ImGui::BeginMenu("Mesh"))
+        {
+            if (ImGui::MenuItem("Plane"))
+                mOnNewMesh(MeshType::Plane);
+            if (ImGui::MenuItem("Cube"))
+                mOnNewMesh(MeshType::Cube);
+            if (ImGui::MenuItem("Sphere"))
+                mOnNewMesh(MeshType::Sphere);
+            if (ImGui::MenuItem("Cone"))
+                mOnNewMesh(MeshType::Cone);
+            if (ImGui::MenuItem("Cylinder"))
+                mOnNewMesh(MeshType::Cylinder);
+            if (ImGui::MenuItem("Torus"))
+                mOnNewMesh(MeshType::Torus);
+
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("Light"))
+        {
+            if (ImGui::MenuItem("Point"))
+                mOnNewLight(LightType::Point);
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::MenuItem("Camera"))
+            mOnNewCamera();
+
+        if (ImGui::MenuItem("Audio source"))
+            mOnNewAudioSource();
+
+        if (ImGui::MenuItem("Particle emitter"))
+            mOnNewParticleEmitter();
+    }
+
     void HierarchyPanel::RenderEntityNode(Scene &scene, entt::entity entity)
     {
         auto &registry = scene.GetEntityRegistry();
@@ -308,12 +413,12 @@ namespace kailux
         if (!hierarchy || hierarchy->children.empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.f, 6.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.f, 5.f));
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.f, 0.f, 0.f, 0.f));
         if (selected)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.86f, 0.68f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_Text, editor_theme::kAccent);
 
         auto *dl{ImGui::GetWindowDrawList()};
         const ImVec2 rowMin = ImGui::GetCursorScreenPos();
@@ -324,16 +429,26 @@ namespace kailux
         if (selected)
         {
             dl->AddRectFilled(rowMin, rowMax, widgets::colors::kRowSelected, kRounding);
-            dl->AddRect(rowMin, rowMax, widgets::colors::kRowSelBorder, kRounding);
+            dl->AddRectFilled({rowMin.x + 1.f, rowMin.y + 5.f}, {rowMin.x + 3.f, rowMax.y - 5.f},
+                              ImGui::GetColorU32(editor_theme::kAccent), 1.f);
         }
-        else
-        {
-            dl->AddRectFilled(rowMin, rowMax, rowHovered ? widgets::colors::kRowHover : widgets::colors::kRowIdle, kRounding);
-            dl->AddRect(rowMin, rowMax, widgets::colors::kRowBorder, kRounding);
-        }
+        else if (rowHovered)
+            dl->AddRectFilled(rowMin, rowMax, widgets::colors::kRowHover, kRounding);
 
-        bool opened = ImGui::TreeNodeEx(reinterpret_cast<void *>(static_cast<uintptr_t>(entity)), flags, "%s",
-                                        tag.name.c_str());
+        constexpr const char* kIconSpace{"     "};
+        const float iconWidth{ImGui::CalcTextSize(kIconSpace).x};
+        const float iconStart{rowMin.x + ImGui::GetTreeNodeToLabelSpacing()};
+        const bool opened{ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<uintptr_t>(entity)), flags,
+                                           "%s%s", kIconSpace, tag.name.c_str())};
+
+        if (ImGui::IsItemVisible())
+        {
+            const ImVec2 center{iconStart + iconWidth * .4f, (rowMin.y + rowMax.y) * .5f};
+            const auto* kind{draw_entity_icon(*dl, center, iconWidth * .33f, registry, entity)};
+            if (ImGui::IsMouseHoveringRect({iconStart, rowMin.y}, {iconStart + iconWidth, rowMax.y})
+                && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+                ImGui::SetTooltip("%s", kind);
+        }
 
         ImGui::PopStyleColor(selected ? 4 : 3);
         ImGui::PopStyleVar();

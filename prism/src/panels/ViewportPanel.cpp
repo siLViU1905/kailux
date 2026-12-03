@@ -1,4 +1,6 @@
 #include "ViewportPanel.h"
+
+#include "EditorTheme.h"
 #include <ImGuizmo.h>
 #include <glm/gtc/type_ptr.hpp>
 
@@ -51,7 +53,8 @@ namespace kailux
                 || ImGuizmo::IsUsingViewManipulate()
             };
 
-            if (hovered && !viewGizmoActive)
+            const bool overSimulationControl{RenderSimulationIndicator(minBound, viewportSize)};
+            if (hovered && !viewGizmoActive && !overSimulationControl)
             {
                 mMousePos = compute_relative_mouse_pos(minBound, viewportSize, mSceneTextureExtent);
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -61,9 +64,7 @@ namespace kailux
             }
 
             if (!ImGuizmo::IsUsingViewManipulate())
-                UpdateEditorCamera(scene, hovered);
-
-            RenderSimulationIndicator(minBound, viewportSize);
+                UpdateEditorCamera(scene, hovered && !overSimulationControl);
         }
         ImGui::End();
         ImGui::PopStyleVar();
@@ -135,74 +136,53 @@ namespace kailux
         };
     }
 
-    void ViewportPanel::RenderSimulationIndicator(ImVec2 minBound, ImVec2 viewportSize)
+    bool ViewportPanel::RenderSimulationIndicator(ImVec2 minBound, ImVec2 viewportSize)
     {
-        constexpr float padding = 8.f;
-        constexpr ImVec2 size{26.f, 26.f};
-        ImVec2 pos = {minBound.x + viewportSize.x * 0.5f - size.x * 0.5f, minBound.y + padding};
-        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const bool running{mSimulationState == SimulationState::Running};
+        const char* label{running ? "Pause" : "Play"};
+        const auto textSize{ImGui::CalcTextSize(label)};
+        constexpr float kTopInset{12.f};
+        const ImVec2 size{std::max(88.f, textSize.x + 42.f), ImGui::GetFrameHeight() + 8.f};
+        if (viewportSize.x < size.x + 2.f * kTopInset || viewportSize.y < size.y + kTopInset)
+            return false;
 
-        dl->AddRectFilled(
-            pos,
-            ImVec2(pos.x + size.x, pos.y + size.y),
-            IM_COL32(20, 20, 20, 120),
-            4.f
-        );
-
-        if (mSimulationState == SimulationState::Paused)
-        {
-            float cx = pos.x + size.x * 0.5f + 1.f;
-            float cy = pos.y + size.y * 0.5f;
-            constexpr float r = 7.f;
-            dl->AddTriangleFilled(
-                ImVec2(cx - r * 0.6f, cy - r),
-                ImVec2(cx - r * 0.6f, cy + r),
-                ImVec2(cx + r, cy),
-                IM_COL32(60, 220, 80, 255)
-            );
-        } else
-        {
-            float cx = pos.x + size.x * 0.5f;
-            float cy = pos.y + size.y * 0.5f;
-            constexpr float bw = 3.5f;
-            constexpr float bh = 9.f;
-            constexpr float gap = 3.f;
-
-            dl->AddRectFilled(
-                ImVec2(cx - gap * 0.5f - bw, cy - bh),
-                ImVec2(cx - gap * 0.5f, cy + bh),
-                IM_COL32(255, 255, 255, 220)
-            );
-            dl->AddRectFilled(
-                ImVec2(cx + gap * 0.5f, cy - bh),
-                ImVec2(cx + gap * 0.5f + bw, cy + bh),
-                IM_COL32(255, 255, 255, 220)
-            );
-        }
+        const ImVec2 pos{minBound.x + (viewportSize.x - size.x) * 0.5f, minBound.y + kTopInset};
+        constexpr float kRounding{8.f};
 
         ImGui::SetCursorScreenPos(pos);
-        if (ImGui::InvisibleButton("##sim_indicator", size))
-            RequestSimulationState(mSimulationState == SimulationState::Paused
-                                       ? SimulationState::Running
-                                       : SimulationState::Paused);
+        const bool pressed{ImGui::InvisibleButton("##Simulation", size, ImGuiButtonFlags_EnableNav)};
+        const bool hovered{ImGui::IsItemHovered()};
+        const auto foreground{ImGui::GetColorU32(running ? editor_theme::kAccent : editor_theme::kCanvas)};
+        const auto fill{ImGui::GetColorU32(running
+                                             ? (hovered ? editor_theme::kRaised : editor_theme::kPanel)
+                                             : editor_theme::rgba(hovered ? 0xB0F3E2 : 0x8DE4CF))};
 
-        if (ImGui::IsItemHovered())
+        auto* draw{ImGui::GetWindowDrawList()};
+        const ImVec2 end{pos.x + size.x, pos.y + size.y};
+        draw->AddRectFilled({pos.x, pos.y + 2.f}, {end.x, end.y + 3.f}, IM_COL32(0, 0, 0, 75), kRounding);
+        draw->AddRectFilled(pos, end, fill, kRounding);
+        if (running)
+            draw->AddRect(pos, end, ImGui::GetColorU32(editor_theme::kBorder), kRounding);
+
+        const float contentX{pos.x + (size.x - textSize.x - 20.f) * 0.5f};
+        const float centerY{pos.y + size.y * 0.5f};
+        if (running)
         {
-            dl->AddRectFilled(
-                pos,
-                ImVec2(pos.x + size.x, pos.y + size.y),
-                IM_COL32(255, 255, 255, 25),
-                4.f
-            );
-            dl->AddRect(
-                pos,
-                ImVec2(pos.x + size.x, pos.y + size.y),
-                IM_COL32(255, 255, 255, 120),
-                4.f,
-                1.f
-            );
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            draw->AddRectFilled({contentX, centerY - 5.f}, {contentX + 3.f, centerY + 5.f}, foreground, 1.f);
+            draw->AddRectFilled({contentX + 6.f, centerY - 5.f}, {contentX + 9.f, centerY + 5.f}, foreground, 1.f);
         }
+        else
+            draw->AddTriangleFilled({contentX, centerY - 5.f}, {contentX, centerY + 5.f},
+                                    {contentX + 9.f, centerY}, foreground);
+        draw->AddText({contentX + 20.f, centerY - textSize.y * 0.5f}, foreground, label);
+
+        if (hovered)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+        if (pressed)
+            RequestSimulationState(running ? SimulationState::Paused : SimulationState::Running);
+
+        return hovered;
     }
 
     void ViewportPanel::UpdateEditorCamera(Scene &scene, bool hovered)
@@ -257,6 +237,10 @@ namespace kailux
 
     void ViewportPanel::RenderViewGizmo(Scene &scene, ImVec2 minBound, ImVec2 viewportSize) const
     {
+        constexpr float kInset{12.f};
+        if (viewportSize.x < 330.f || viewportSize.y < kViewGizmoSize + 2.f * kInset)
+            return;
+
         const auto entity{scene.GetSceneCamera()};
         auto *camera{scene.GetEntityRegistry().try_get<CameraComponent>(entity)};
         if (!camera)
@@ -271,6 +255,9 @@ namespace kailux
 
         glm::mat4 identity{1.f};
 
+        const ImVec2 pos{minBound.x + viewportSize.x - kViewGizmoSize - kInset, minBound.y + kInset};
+        ImGui::GetWindowDrawList()->AddRectFilled(pos, {pos.x + kViewGizmoSize, pos.y + kViewGizmoSize},
+                                                 IM_COL32(19, 26, 34, 128), 9.f);
         ImGuizmo::ViewManipulate(
             glm::value_ptr(view),
             glm::value_ptr(projection),
@@ -278,9 +265,9 @@ namespace kailux
             ImGuizmo::WORLD,
             glm::value_ptr(identity),
             mOrbitDistance,
-            {minBound.x + viewportSize.x - kViewGizmoSize, minBound.y},
+            pos,
             {kViewGizmoSize, kViewGizmoSize},
-            0x10101010
+            0
         );
 
         if (!ImGuizmo::IsUsingViewManipulate())

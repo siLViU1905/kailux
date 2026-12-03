@@ -73,6 +73,7 @@ namespace kailux
         void ValidateSelection(const Scene &scene);
         void RenderRenamePopup(const entt::registry &registry, entt::entity entity);
 
+        void RenderCreateMenu();
         void RenderEntityNode(Scene& scene, entt::entity entity);
         void RenderAddPhysicsPopup(const Scene &scene);
 

@@ -11,6 +11,7 @@ add_executable(prism
         src/panels/SimulationPanel.cpp
         src/panels/MaterialPanel.cpp
         src/UIWidgets.cpp
+        src/EditorTheme.cpp
         src/panels/PanelStack.cpp
         main.cpp
 )

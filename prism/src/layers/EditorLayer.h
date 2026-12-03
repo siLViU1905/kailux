@@ -29,15 +29,13 @@ namespace kailux
         const TPanel& GetPanel() const { return mPanels.GetPanel<TPanel>(); }
 
     private:
-        static constexpr std::string_view kHierarchyPanelName{"EntitiesHierarchy"};
-        static constexpr std::string_view kEntityEditorName{"EntityEditor"};
+        static constexpr std::string_view kHierarchyPanelName{"Outliner###EntitiesHierarchy"};
+        static constexpr std::string_view kEntityEditorName{"Inspector###EntityEditor"};
         static constexpr std::string_view kMaterialPanelName{"Material"};
-        static constexpr std::string_view kProjectPanelName{"ProjectPanel"};
-        static constexpr std::string_view kViewportPanelName{"SceneViewport"};
+        static constexpr std::string_view kProjectPanelName{"Project###ProjectPanel"};
+        static constexpr std::string_view kViewportPanelName{"Scene###SceneViewport"};
         static constexpr std::string_view kSimulationPanelName{"Simulation"};
 
-
-        static constexpr ImVec4 kPanelsBackgroundColor{0.122f, 0.122f, 0.122f, 1.f};
 
         static void render_dock_space();
 
@@ -65,6 +63,7 @@ namespace kailux
         SceneCommandQueue& mSceneCommands;
 
         PanelStack        mPanels;
+        MenuPanel         mMenuPanel;
         bool              mSimulationWasRunning{};
 
         FileDialog<DialogMode::SingleFile>    mLoadSceneDialog;

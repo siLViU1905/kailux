@@ -12,7 +12,7 @@ int main()
             {
                 1280,
                 720,
-                "Kailux"
+                "Prism"
             },
             2,
             {

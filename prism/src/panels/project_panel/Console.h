@@ -32,9 +32,9 @@ namespace kailux
 
     private:
         static constexpr std::array s_SeverityColors = {
-            ImVec4(0, 0, 1, 1), // info
-            ImVec4(1, 1, 0, 1), // warning
-            ImVec4(1, 0, 0, 1), // error
+            ImVec4(0.55f, 0.78f, 0.96f, 1.f), // info
+            ImVec4(0.96f, 0.76f, 0.45f, 1.f), // warning
+            ImVec4(0.98f, 0.54f, 0.57f, 1.f), // error
         };
 
         static std::string_view get_non_formated_message(std::string_view message);
