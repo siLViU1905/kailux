@@ -1,5 +1,9 @@
 #include "AssetBrowser.h"
+
+#include <algorithm>
+
 #include "Core.h"
+#include "EditorTheme.h"
 #include "imgui_backend/misc/imgui_stdlib.h"
 
 namespace kailux
@@ -18,26 +22,30 @@ namespace kailux
     {
         if (mCurrentPath != details::kWorkspaceDefaultPath)
         {
-            if (ImGui::Button("<- Back"))
+            if (ImGui::Button("Back"))
                 mCurrentPath = mCurrentPath.parent_path();
             ImGui::SameLine();
         }
 
-        ImGui::Text("%s", mCurrentPath.string().c_str());
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(editor_theme::kMuted, "%s", mCurrentPath.string().c_str());
+        ImGui::SameLine();
+        if (ImGui::Button("Import files"))
+            mOnImportFiles();
+        ImGui::Spacing();
 
-        float availableWidth = ImGui::GetContentRegionAvail().x;
-        float cellWidthPixels = ImGui::GetWindowWidth() * s_RelativeCellSize;
-        int columnCount = static_cast<int>(availableWidth / cellWidthPixels);
-        if (columnCount < 1)
-            columnCount = 1;
-        if (ImGui::BeginTable("AssetBrowserTable", columnCount))
+        std::vector<Path> entries;
+        for (const auto& entry : std::filesystem::directory_iterator(mCurrentPath))
+            entries.push_back(entry);
+        std::ranges::sort(entries);
+
+        constexpr float kTileWidth{104.f};
+        const auto columnCount{std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / kTileWidth))};
+        if (entries.empty())
+            ImGui::TextDisabled("This folder is empty.");
+        else if (ImGui::BeginTable("AssetBrowserTable", columnCount))
         {
-            float iconSizePixels = ImGui::GetWindowWidth() * s_RelativeIconSize;
-            std::vector<Path> entries;
-            for (const auto &e : std::filesystem::directory_iterator(mCurrentPath))
-                entries.push_back(e);
-
-            for (const auto &entry: entries)
+            for (const auto& entry : entries)
             {
                 ImGui::TableNextColumn();
 
@@ -47,11 +55,12 @@ namespace kailux
                 auto name = entry.filename().string();
                 ImGui::PushID(name.c_str());
 
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.1f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.2f));
-
-                ImGui::ImageButton("##icon", iconId, {iconSizePixels, iconSizePixels});
+                constexpr ImVec2 kIconSize{36.f, 36.f};
+                const float padding{std::max(4.f, (ImGui::GetContentRegionAvail().x - kIconSize.x) * 0.5f)};
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{padding, 10.f});
+                ImGui::ImageButton("##icon", iconId, kIconSize, {}, {1.f, 1.f}, {},
+                                   isDirectory ? editor_theme::kAccent : editor_theme::kMuted);
+                ImGui::PopStyleVar();
 
                 bool iconDoubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
@@ -68,8 +77,6 @@ namespace kailux
 
                     ImGui::EndPopup();
                 }
-
-                ImGui::PopStyleColor(3);
 
                 if (ImGui::BeginDragDropSource(s_DragDropSourceFlags))
                 {

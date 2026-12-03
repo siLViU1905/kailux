@@ -1,5 +1,7 @@
 #include "HierarchyPanel.h"
 
+#include "EditorTheme.h"
+
 #include <imgui_internal.h>
 #include "imgui_backend/misc/imgui_stdlib.h"
 
@@ -44,7 +46,18 @@ namespace kailux
         {
             auto &registry = scene.GetEntityRegistry();
 
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 4.f));
+            ImGui::BeginDisabled(mLocked);
+            if (ImGui::Button("+ Add entity", {-1.f, 0.f}))
+                ImGui::OpenPopup("CreateEntity");
+            ImGui::EndDisabled();
+            if (ImGui::BeginPopup("CreateEntity"))
+            {
+                RenderCreateMenu();
+                ImGui::EndPopup();
+            }
+            ImGui::Spacing();
+
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 2.f));
             ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 14.f);
 
             auto view = registry.view<TagComponent>();
@@ -68,45 +81,11 @@ namespace kailux
             if (!mLocked && ImGui::BeginPopupContextWindow("##hierarchy_options",
                                                ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems))
             {
-                if (ImGui::BeginMenu("New"))
+                if (ImGui::BeginMenu("Add entity"))
                 {
-                    if (ImGui::BeginMenu("Mesh"))
-                    {
-                        if (ImGui::MenuItem("Plane"))
-                            mOnNewMesh(MeshType::Plane);
-                        if (ImGui::MenuItem("Cube"))
-                            mOnNewMesh(MeshType::Cube);
-                        if (ImGui::MenuItem("Sphere"))
-                            mOnNewMesh(MeshType::Sphere);
-                        if (ImGui::MenuItem("Cone"))
-                            mOnNewMesh(MeshType::Cone);
-                        if (ImGui::MenuItem("Cylinder"))
-                            mOnNewMesh(MeshType::Cylinder);
-                        if (ImGui::MenuItem("Torus"))
-                            mOnNewMesh(MeshType::Torus);
-
-                        ImGui::EndMenu();
-                    }
-
-                    if (ImGui::BeginMenu("Light"))
-                    {
-                        if (ImGui::MenuItem("Point"))
-                            mOnNewLight(LightType::Point);
-                        ImGui::EndMenu();
-                    }
-
-                    if (ImGui::MenuItem("Camera"))
-                        mOnNewCamera();
-
-                    if (ImGui::MenuItem("Audio source"))
-                        mOnNewAudioSource();
-
-                    if (ImGui::MenuItem("Particle emitter"))
-                        mOnNewParticleEmitter();
-
+                    RenderCreateMenu();
                     ImGui::EndMenu();
                 }
-
                 ImGui::EndPopup();
             }
         }
@@ -295,6 +274,43 @@ namespace kailux
             ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "Name already exists!");
     }
 
+    void HierarchyPanel::RenderCreateMenu()
+    {
+        if (ImGui::BeginMenu("Mesh"))
+        {
+            if (ImGui::MenuItem("Plane"))
+                mOnNewMesh(MeshType::Plane);
+            if (ImGui::MenuItem("Cube"))
+                mOnNewMesh(MeshType::Cube);
+            if (ImGui::MenuItem("Sphere"))
+                mOnNewMesh(MeshType::Sphere);
+            if (ImGui::MenuItem("Cone"))
+                mOnNewMesh(MeshType::Cone);
+            if (ImGui::MenuItem("Cylinder"))
+                mOnNewMesh(MeshType::Cylinder);
+            if (ImGui::MenuItem("Torus"))
+                mOnNewMesh(MeshType::Torus);
+
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("Light"))
+        {
+            if (ImGui::MenuItem("Point"))
+                mOnNewLight(LightType::Point);
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::MenuItem("Camera"))
+            mOnNewCamera();
+
+        if (ImGui::MenuItem("Audio source"))
+            mOnNewAudioSource();
+
+        if (ImGui::MenuItem("Particle emitter"))
+            mOnNewParticleEmitter();
+    }
+
     void HierarchyPanel::RenderEntityNode(Scene &scene, entt::entity entity)
     {
         auto &registry = scene.GetEntityRegistry();
@@ -308,12 +324,12 @@ namespace kailux
         if (!hierarchy || hierarchy->children.empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.f, 6.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.f, 5.f));
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.f, 0.f, 0.f, 0.f));
         if (selected)
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.86f, 0.68f, 1.f));
+            ImGui::PushStyleColor(ImGuiCol_Text, editor_theme::kAccent);
 
         auto *dl{ImGui::GetWindowDrawList()};
         const ImVec2 rowMin = ImGui::GetCursorScreenPos();
@@ -324,13 +340,11 @@ namespace kailux
         if (selected)
         {
             dl->AddRectFilled(rowMin, rowMax, widgets::colors::kRowSelected, kRounding);
-            dl->AddRect(rowMin, rowMax, widgets::colors::kRowSelBorder, kRounding);
+            dl->AddRectFilled({rowMin.x + 1.f, rowMin.y + 5.f}, {rowMin.x + 3.f, rowMax.y - 5.f},
+                              ImGui::GetColorU32(editor_theme::kAccent), 1.f);
         }
-        else
-        {
-            dl->AddRectFilled(rowMin, rowMax, rowHovered ? widgets::colors::kRowHover : widgets::colors::kRowIdle, kRounding);
-            dl->AddRect(rowMin, rowMax, widgets::colors::kRowBorder, kRounding);
-        }
+        else if (rowHovered)
+            dl->AddRectFilled(rowMin, rowMax, widgets::colors::kRowHover, kRounding);
 
         bool opened = ImGui::TreeNodeEx(reinterpret_cast<void *>(static_cast<uintptr_t>(entity)), flags, "%s",
                                         tag.name.c_str());

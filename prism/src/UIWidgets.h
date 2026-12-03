@@ -4,12 +4,9 @@ namespace kailux::widgets
 {
     namespace colors
     {
-        inline constexpr auto kRowIdle      {IM_COL32(255, 255, 255, 6)};
         inline constexpr auto kRowBorder    {IM_COL32(255, 255, 255, 12)};
-        inline constexpr auto kRowHover     {IM_COL32(255, 255, 255, 14)};
-        inline constexpr auto kRowSelected  {IM_COL32(232, 162, 74, 38)};
-        inline constexpr auto kRowSelBorder {IM_COL32(232, 162, 74, 110)};
-        inline constexpr auto kAccent       {IM_COL32(232, 162, 74, 255)};
+        inline constexpr auto kRowHover     {IM_COL32(131, 167, 193, 24)};
+        inline constexpr auto kRowSelected  {IM_COL32(141, 228, 207, 33)};
  
         inline constexpr auto kAxisX {IM_COL32(214, 88, 88, 255)};
         inline constexpr auto kAxisY {IM_COL32(128, 190, 96, 255)};

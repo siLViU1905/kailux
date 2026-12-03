@@ -1,5 +1,8 @@
 #include "EditorLayer.h"
 
+#include <imgui_internal.h>
+
+#include "EditorTheme.h"
 #include "panels/MaterialPanel.h"
 
 namespace kailux
@@ -15,6 +18,8 @@ namespace kailux
 
     void EditorLayer::OnAttach()
     {
+        ImGui::GetIO().IniFilename = "prism.ini";
+        editor_theme::apply();
         AddPanels();
         SetCallbacks();
     }
@@ -29,6 +34,7 @@ namespace kailux
 
     void EditorLayer::OnImGuiRender(Scene &scene)
     {
+        mMenuPanel.Render(scene);
         render_dock_space();
         mPanels.RenderPanels(scene);
     }
@@ -57,42 +63,48 @@ namespace kailux
 
     void EditorLayer::render_dock_space()
     {
-        const auto *viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->Pos);
-        ImGui::SetNextWindowSize(viewport->Size);
-        ImGui::SetNextWindowViewport(viewport->ID);
+        const auto* viewport{ImGui::GetMainViewport()};
+        const auto dockspace{ImHashStr("PrismWorkspace")};
+        if (!ImGui::DockBuilderGetNode(dockspace))
+        {
+            ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+            ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
 
-        constexpr ImGuiWindowFlags window_flags = ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoDocking |
-                                                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
-                                                  ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                                                  ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavInputs;
+            ImGuiID center{dockspace};
+            const auto inspector{ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.30f, nullptr, &center)};
+            const auto outliner{ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.25f, nullptr, &center)};
+            const auto project{ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.29f, nullptr, &center)};
+            ImGui::DockBuilderDockWindow(kHierarchyPanelName.data(), outliner);
+            ImGui::DockBuilderDockWindow(kEntityEditorName.data(), inspector);
+            ImGui::DockBuilderDockWindow(kMaterialPanelName.data(), inspector);
+            ImGui::DockBuilderDockWindow(kProjectPanelName.data(), project);
+            ImGui::DockBuilderDockWindow(kViewportPanelName.data(), center);
+            for (const auto id : {outliner, inspector, project, center})
+            {
+                auto* node{ImGui::DockBuilderGetNode(id)};
+                node->SetLocalFlags(node->LocalFlags | ImGuiDockNodeFlags_NoCloseButton);
+            }
+            ImGui::DockBuilderFinish(dockspace);
+            ImGui::DockBuilderGetNode(inspector)->SelectedTabId = ImHashStr("#TAB", 0, ImHashStr(kEntityEditorName.data()));
+        }
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
-
-        ImGui::Begin("KailuxDockSpace", nullptr, window_flags);
-        ImGui::PopStyleVar(3);
-
-        auto dockspace_id = ImGui::GetID("MyDockSpace");
-        ImGui::DockSpace(dockspace_id, ImVec2(0.f, 0.f));
-
-        ImGui::End();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, editor_theme::kCanvas);
+        ImGui::DockSpaceOverViewport(dockspace, viewport);
+        ImGui::PopStyleColor();
     }
 
     void EditorLayer::AddPanels()
     {
         auto &viewportPanel{mPanels.EmplacePanel<ViewportPanel>(kViewportPanelName)};
-        auto& menuPanel{mPanels.EmplacePanel<MenuPanel>()};
         auto &hierarchyPanel{mPanels.EmplacePanel<HierarchyPanel>(
             kHierarchyPanelName,
-            kPanelsBackgroundColor)};
+            editor_theme::kPanel)};
         auto &entityEditorPanel{mPanels.EmplacePanel<EntityEditorPanel>(kEntityEditorName,
-                                                                  kPanelsBackgroundColor)};
-        auto &projectPanel{mPanels.EmplacePanel<ProjectPanel>(kProjectPanelName,
-                                                        kPanelsBackgroundColor)};
+                                                                  editor_theme::kPanel)};
         auto &materialPanel{mPanels.EmplacePanel<MaterialPanel>(kMaterialPanelName,
-                                                        kPanelsBackgroundColor)};
+                                                        editor_theme::kPanel)};
+        auto &projectPanel{mPanels.EmplacePanel<ProjectPanel>(kProjectPanelName,
+                                                        editor_theme::kPanel)};
         auto &simulationPanel{mPanels.EmplacePanel<SimulationPanel>(kSimulationPanelName)};
         simulationPanel.Close();
 
@@ -105,13 +117,13 @@ namespace kailux
         projectPanel.GetAssetBrowser().SetDirectoryTextureId(mEngine.GetAssetBrowserDirectoryTextureId());
         projectPanel.GetAssetBrowser().SetFileTextureId(mEngine.GetAssetBrowserFileTextureId());
 
-        menuPanel.SetOnViewMenu([&]()
+        mMenuPanel.SetOnViewMenu([&]()
         {
-            if (ImGui::MenuItem("Scene Viewport", nullptr, viewportPanel.IsOpen()))
+            if (ImGui::MenuItem("Scene", nullptr, viewportPanel.IsOpen()))
                 viewportPanel.Toggle();
-            if (ImGui::MenuItem("Entities Hierarchy", nullptr, hierarchyPanel.IsOpen()))
+            if (ImGui::MenuItem("Outliner", nullptr, hierarchyPanel.IsOpen()))
                 hierarchyPanel.Toggle();
-            if (ImGui::MenuItem("Entity Editor", nullptr, entityEditorPanel.IsOpen()))
+            if (ImGui::MenuItem("Inspector", nullptr, entityEditorPanel.IsOpen()))
                 entityEditorPanel.Toggle();
             if (ImGui::MenuItem("Material", nullptr, materialPanel.IsOpen()))
                 materialPanel.Toggle();
@@ -174,7 +186,7 @@ namespace kailux
             mSceneCommands.Submit(scene_commands::AddParticleEmitter{entity});
         });
 
-        auto& menuPanel{GetPanel<MenuPanel>()};
+        auto& menuPanel{mMenuPanel};
         menuPanel.SetOnSceneSave([this](const auto& path)
         {
             if (path.empty())
@@ -324,7 +336,7 @@ namespace kailux
         else if (!simulation.IsOpen())
             viewport.RequestSimulationState(SimulationState::Paused);
 
-        GetPanel<MenuPanel>().SetPhysicsInfo(
+        mMenuPanel.SetPhysicsInfo(
             mEngine.GetPhysicsSystem().GetLastUpdateMs(),
             mEngine.GetPhysicsSystem().GetTickRate()
         );

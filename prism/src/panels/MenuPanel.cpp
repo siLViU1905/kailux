@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <glm/gtc/type_ptr.hpp>
+#include "EditorTheme.h"
 #include "components/entt/SceneSettings.h"
 
 namespace kailux
@@ -17,10 +18,26 @@ namespace kailux
 
     void MenuPanel::Render(Scene &scene)
     {
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{10.f, 10.f});
         const bool visible{ImGui::BeginMainMenuBar()};
-        mFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        mFocused = visible && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
         if (visible)
         {
+            const auto mark{ImGui::GetCursorScreenPos()};
+            auto* draw{ImGui::GetWindowDrawList()};
+            const float centerY{mark.y + ImGui::GetFrameHeight() * 0.5f};
+            const ImVec2 tip{mark.x + 12.f, centerY - 9.f};
+            const ImVec2 baseLeft{mark.x + 3.f, centerY + 8.f};
+            const ImVec2 baseRight{mark.x + 21.f, centerY + 8.f};
+            const ImVec2 split{mark.x + 12.f, centerY + 8.f};
+            draw->AddTriangleFilled(tip, baseLeft, split, IM_COL32(141, 228, 207, 255));
+            draw->AddTriangleFilled(tip, split, baseRight, IM_COL32(79, 159, 163, 255));
+            ImGui::Dummy({23.f, ImGui::GetFrameHeight()});
+            ImGui::SameLine(0.f, 5.f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Prism");
+            ImGui::SameLine(0.f, 20.f);
+
             if (ImGui::BeginMenu("File"))
             {
                 if (ImGui::MenuItem("New Scene"))
@@ -88,8 +105,24 @@ namespace kailux
                 ImGui::EndMenu();
             }
 
-            ImGui::EndMainMenuBar();
+            if (const auto sceneName{scene.GetName()}; !sceneName.empty())
+            {
+                const float width{ImGui::CalcTextSize(sceneName.data(), sceneName.data() + sceneName.size()).x};
+                const float x{ImGui::GetWindowWidth() - width - 16.f};
+                if (x > ImGui::GetCursorPosX() + 16.f)
+                {
+                    ImGui::SameLine(x);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextColored(editor_theme::kMuted, "%.*s", static_cast<int>(sceneName.size()), sceneName.data());
+                }
+            }
 
+            ImGui::EndMainMenuBar();
+        }
+        ImGui::PopStyleVar();
+
+        if (visible)
+        {
             if (mShowProfiler)
                 RenderProfilerWindow();
             if (mShowDevicesInfo)
