@@ -1,5 +1,6 @@
 #include "ScriptSystem.h"
 
+#include "Log.h"
 #include "components/entt/NativeScriptComponent.h"
 #include "profiling/Profiling.h"
 
@@ -166,7 +167,10 @@ namespace kailux
             return;
 
         script.instance = script.Instantiate();
-        script.instance->Attach(*mContext, {scene, entity});
+        const Entity self{scene, entity};
+        script.instance->Attach(*mContext, self);
+        log::console.Debug("Starting script '{}' on '{}' (entity {})",
+                           script.name.empty() ? "<native>" : script.name, self.GetName(), entt::to_integral(entity));
         script.instance->OnCreate();
     }
 

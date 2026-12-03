@@ -1,5 +1,8 @@
 #pragma once
 
+#include <chrono>
+#include <optional>
+
 #include "Context.h"
 #include "descriptor/DescriptorLayout.h"
 #include "Swapchain.h"
@@ -296,7 +299,7 @@ namespace kailux
         entt::entity                               mControlledCamera{entt::null};
         InputSource                                mInputSource;
         bool                                       mMouseLookActive{};
-        bool                                       mSimulationStartPending{};
+        std::optional<std::chrono::steady_clock::time_point> mSimulationStartRequestedAt;
         bool                                       mBuiltinCameraControl{true};
         bool                                       mStartSimulationOnAttach{};
         glm::vec2                                  mScrollDelta{0.f};

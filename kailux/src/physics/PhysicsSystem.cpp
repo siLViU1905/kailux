@@ -1,5 +1,7 @@
 #include "PhysicsSystem.h"
 
+#include <magic_enum/magic_enum.hpp>
+
 #include "../scene/Scene.h"
 #include "../components/entt/CachedPhysicsData.h"
 #include "../components/entt/MeshComponent.h"
@@ -9,6 +11,7 @@
 #include "Clock.h"
 #include "components/entt/HierarchyComponent.h"
 #include "components/entt/LocalTransform.h"
+#include "components/entt/TagComponent.h"
 #include "components/entt/WorldTransform.h"
 #include "profiling/Profiling.h"
 
@@ -313,14 +316,20 @@ namespace kailux
             info.meshType = source->type;
         else
         {
-            mOnWarningLog("Cannot add physics: entity has neither cached physics data nor a mesh component");
+            const auto* tag{reg.try_get<TagComponent>(entity)};
+            mOnWarningLog(std::format("Cannot attach {} body to '{}' (entity {}): missing mesh data",
+                                      magic_enum::enum_name(options.bodyType), tag ? tag->name : "",
+                                      entt::to_integral(entity)));
             return std::nullopt;
         }
 
         const auto result{UploadPhysicsBodyDataToRegistry(info)};
         if (!result)
         {
-            mOnWarningLog(result.error());
+            const auto* tag{reg.try_get<TagComponent>(entity)};
+            mOnWarningLog(std::format("Cannot attach {} body to '{}' (entity {}): {}",
+                                      magic_enum::enum_name(options.bodyType), tag ? tag->name : "",
+                                      entt::to_integral(entity), result.error()));
             return std::nullopt;
         }
 
