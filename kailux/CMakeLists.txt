@@ -23,7 +23,6 @@ add_library(kailux STATIC
         src/Camera.cpp
         src/descriptor/DescriptorPool.cpp
         src/descriptor/DescriptorSet.cpp
-        src/Clock.cpp
         src/scene/Scene.cpp
         src/texture/Texture.cpp
         src/texture/TextureAllocator.cpp

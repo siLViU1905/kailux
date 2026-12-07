@@ -108,7 +108,7 @@ namespace kailux
     void PhysicsSystem::Update(Scene& scene, float deltaTime)
     {
         KAILUX_PROFILE_CPU(CpuSection::PhysicsSystem);
-        const auto start{Clock::now()};
+        const auto start{clock::now()};
 
         mAccumulator = std::min(mAccumulator + deltaTime, kMaxFrameTime);
 
@@ -132,7 +132,7 @@ namespace kailux
         UpdateTransforms(scene, mAccumulator / mFixedStep);
         ReadVelocities(scene);
 
-        mLastUpdateMs = Clock::get_elapsed<float, TimeType::Milliseconds>(start);
+        mLastUpdateMs = clock::get_elapsed<float, TimeType::Milliseconds>(start);
     }
 
     void PhysicsSystem::SetTickRate(float refreshRate)
@@ -159,10 +159,10 @@ namespace kailux
 
     PhysicsSystem::UploadResult PhysicsSystem::UploadPhysicsBodyDataToRegistry(const PhysicsBodyInfo& data)
     {
-        auto t = Clock::now();
+        auto t = clock::now();
         const auto result{mPhysicsRegistry.get().CreateBody(data)};
         if (result)
-            mOnInfoLog(std::format("Physics body attached in {:.3f}ms", Clock::get_elapsed<float, TimeType::Milliseconds>(t)));
+            mOnInfoLog(std::format("Physics body attached in {:.3f}ms", clock::get_elapsed<float, TimeType::Milliseconds>(t)));
         return result;
     }
 

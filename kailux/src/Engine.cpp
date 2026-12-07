@@ -1134,7 +1134,7 @@ namespace kailux
         {
             if (!mSimulationStartRequestedAt)
             {
-                mSimulationStartRequestedAt = Clock::now();
+                mSimulationStartRequestedAt = clock::now();
                 mOnInfoLog(std::format(
                     "Scene '{}' waiting to start simulation (mesh jobs pending={}, texture jobs pending={}, "
                     "transfers pending={}, entities pending upload={})",
@@ -2298,7 +2298,7 @@ namespace kailux
             const auto requestedAt{*mSimulationStartRequestedAt};
             StartSimulation(scene);
             mOnInfoLog(std::format("Scene '{}' started simulation after {:.1f} ms",
-                                   scene.GetName(), Clock::get_elapsed<float, TimeType::Milliseconds>(requestedAt)));
+                                   scene.GetName(), clock::get_elapsed<float, TimeType::Milliseconds>(requestedAt)));
         }
 
         const bool scriptsHaveInput{
