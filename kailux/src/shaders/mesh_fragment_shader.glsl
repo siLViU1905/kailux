@@ -242,6 +242,18 @@ void main()
 
     vec3 color = (Lo + ambient) * fragExposure + emissive;
 
+    const uint kSimulationViewCameraIndex = 1u;
+    if (fragCameraIdx == kSimulationViewCameraIndex)
+    {
+        const float kFogStart = 15.0;
+        const float kFogEnd = 60.0;
+        const float kFogStrength = 0.55;
+        const vec3  kFogColor = vec3(0.20, 0.28, 0.36);
+
+        float fog = smoothstep(kFogStart, kFogEnd, fragViewDepth) * kFogStrength;
+        color = mix(color, kFogColor, fog);
+    }
+
     color = toneMapACES(color);
     color = pow(color, vec3(1.0 / 2.2));
 
