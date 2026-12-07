@@ -4,6 +4,8 @@
 #include <ImGuizmo.h>
 #include <glm/gtc/type_ptr.hpp>
 
+#include "components/entt/WorldTransform.h"
+
 namespace kailux
 {
     ViewportPanel::ViewportPanel() : mSceneTextureId(0), mSimulationState(SimulationState::Paused)
@@ -74,6 +76,11 @@ namespace kailux
     {
         mSceneTextureId = id;
         mSceneTextureExtent = extent;
+    }
+
+    void ViewportPanel::SetSelectedEntity(entt::entity entity)
+    {
+        mSelectedEntity = entity;
     }
 
     ViewportPanel::MousePosition ViewportPanel::GetScaledMousePos() const
@@ -188,7 +195,8 @@ namespace kailux
     void ViewportPanel::UpdateEditorCamera(Scene &scene, bool hovered)
     {
         const auto entity{scene.GetSceneCamera()};
-        auto* camera{scene.GetEntityRegistry().try_get<CameraComponent>(entity)};
+        auto& registry{scene.GetEntityRegistry()};
+        auto* camera{registry.try_get<CameraComponent>(entity)};
         if (!camera)
             return;
 
@@ -196,6 +204,14 @@ namespace kailux
 
         const auto& io{ImGui::GetIO()};
         bool changed{};
+
+        if (mFocused && !io.WantTextInput && ImGui::Shortcut(ImGuiKey_F)
+            &&registry.valid(mSelectedEntity))
+            if (const auto* transform{registry.try_get<WorldTransform>(mSelectedEntity)})
+            {
+                target = transform->GetPosition();
+                changed = true;
+            }
 
         if (hovered && io.MouseWheel != 0.f)
         {

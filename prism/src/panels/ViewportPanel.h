@@ -13,6 +13,7 @@ namespace kailux
         void Render(Scene &scene) override;
 
         void SetSceneTexture(ImTextureID id, glm::ivec2 extent);
+        void SetSelectedEntity(entt::entity entity);
 
         struct MousePosition
         {
@@ -52,7 +53,8 @@ namespace kailux
         MousePosition mMousePos;
         OnClick       mOnClick;
 
-        float      mOrbitDistance{5.f};
+        entt::entity mSelectedEntity{entt::null};
+        float        mOrbitDistance{5.f};
 
         SimulationState mSimulationState;
         OnSimulationStart mOnSimulationStart;

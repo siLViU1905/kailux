@@ -325,6 +325,7 @@ namespace kailux
 
         auto& hierarchyPanel{GetPanel<HierarchyPanel>()};
         isSimulationRunning ? hierarchyPanel.Lock() : hierarchyPanel.Unlock();
+        GetPanel<ViewportPanel>().SetSelectedEntity(hierarchyPanel.GetSelectedEntity());
 
         auto& materialPanel{GetPanel<MaterialPanel>()};
         isSimulationRunning ? materialPanel.Lock() : materialPanel.Unlock();
