@@ -9,60 +9,26 @@ namespace kailux
         Milliseconds,
         Seconds
     };
+}
 
-    class Clock
+namespace kailux::clock
+{
+    inline auto now()
     {
-    public:
-        Clock();
+        return std::chrono::steady_clock::now();
+    }
 
-        void Tick();
-
-        template<typename Ty, TimeType timeType>
-        Ty GetDeltaTime() const
-        {
-            return convert<Ty, timeType>(mDeltaTime);
-        }
-
-        template<typename Ty, TimeType timeType>
-        Ty GetElapsedTime() const
-        {
-            return convert<Ty, timeType>(std::chrono::steady_clock::now() - mStart);
-        }
-
-        static auto now()
-        {
-            return std::chrono::steady_clock::now();
-        }
-
-        template<typename Ty, TimeType timeType>
-        static auto get_elapsed(std::chrono::steady_clock::time_point timePoint)
-        {
-            return convert<Ty, timeType>(now() - timePoint);
-        }
-
-    private:
-        template<typename Ty, TimeType timeType>
-        static Ty convert(std::chrono::duration<float> duration)
-        {
-            if constexpr (timeType == TimeType::Milliseconds)
-                return static_cast<Ty>(
-                    std::chrono::duration_cast<std::chrono::duration<Ty, std::milli> >(duration).count()
-                );
-            else if constexpr (timeType == TimeType::Seconds)
-                return static_cast<Ty>(
-                    std::chrono::duration_cast<std::chrono::duration<Ty> >(duration).count()
-                );
-            else if constexpr (timeType == TimeType::Microseconds)
-                return static_cast<Ty>(
-                    std::chrono::duration_cast<std::chrono::duration<Ty, std::micro> >(duration).count()
-                );
-            else
-                static_assert(timeType == TimeType::Microseconds, "Unhandled TimeType");
-            return {};
-        }
-
-        std::chrono::steady_clock::time_point mStart;
-        std::chrono::steady_clock::time_point mLastTick;
-        std::chrono::duration<float>          mDeltaTime{0.f};
-    };
+    template<typename Ty, TimeType timeType>
+    Ty get_elapsed(std::chrono::steady_clock::time_point timePoint)
+    {
+        const std::chrono::duration<float> duration{now() - timePoint};
+        if constexpr (timeType == TimeType::Milliseconds)
+            return std::chrono::duration_cast<std::chrono::duration<Ty, std::milli>>(duration).count();
+        else if constexpr (timeType == TimeType::Seconds)
+            return std::chrono::duration_cast<std::chrono::duration<Ty>>(duration).count();
+        else if constexpr (timeType == TimeType::Microseconds)
+            return std::chrono::duration_cast<std::chrono::duration<Ty, std::micro>>(duration).count();
+        else
+            static_assert(timeType == TimeType::Microseconds, "Unhandled TimeType");
+    }
 }
