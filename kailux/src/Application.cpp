@@ -32,7 +32,9 @@ namespace kailux
     {
         while (mWindow.GetInputSource().IsOpen())
         {
-            mClock.Tick();
+            const auto frameStart{clock::now()};
+            const auto deltaTime{std::chrono::duration<float>{frameStart - mLastFrameStart}.count()};
+            mLastFrameStart = frameStart;
             CommitPendingScene();
             mSceneManager.ReloadChangedScriptParams();
             auto& scene{mSceneManager.GetActiveScene()};
@@ -49,8 +51,6 @@ namespace kailux
                 DispatchEvent(scene, *event);
 
             mSceneCommandQueue.Flush(*this, scene);
-
-            const auto deltaTime{mClock.GetDeltaTime<float, TimeType::Seconds>()};
 
             for (auto& layer : mLayerStack)
                 layer->OnUpdate(deltaTime);

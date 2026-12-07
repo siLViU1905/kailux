@@ -33,7 +33,7 @@ namespace kailux
 
     SceneManager::Result SceneManager::StageFromFile(const std::filesystem::path &path, const SceneLoadContext &context)
     {
-        const auto t{Clock::now()};
+        const auto t{clock::now()};
 
         auto document{scene_serializer::read_file(path)};
         if (!document)
@@ -58,7 +58,7 @@ namespace kailux
         mPending         = std::move(scene);
         mPendingRequests = std::move(*requests);
         mOnInfoLog(std::format("Scene '{}' staged in {}ms", mPending->GetName(),
-                               Clock::get_elapsed<float, TimeType::Milliseconds>(t)));
+                               clock::get_elapsed<float, TimeType::Milliseconds>(t)));
         return {};
     }
 

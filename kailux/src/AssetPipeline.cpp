@@ -112,7 +112,7 @@ namespace kailux
     void AssetPipeline::Poll(Scene &scene)
     {
         KAILUX_PROFILE_CPU(CpuSection::AssetPipeline);
-        const auto start{Clock::now()};
+        const auto start{clock::now()};
         while (auto data{mPendingMeshData.TryPop()})
         {
             if (data->type == MeshType::Unknown)
@@ -126,7 +126,7 @@ namespace kailux
             else
                 ProcessLoadedMesh(scene, *data);
 
-            if (Clock::get_elapsed<float, TimeType::Milliseconds>(start)
+            if (clock::get_elapsed<float, TimeType::Milliseconds>(start)
                 >= kPollBudgetMs)
                 break;
         }
@@ -202,7 +202,7 @@ namespace kailux
         auto &textureRegistry = mTextureRegistry.get();
         auto &meshRegistry = mMeshRegistry.get();
 
-        auto now = Clock::now();
+        auto now = clock::now();
         std::string meshName;
         auto createMeshEntity = [&](auto meshHandle, const auto &boundingSphere)
         {
@@ -285,13 +285,13 @@ namespace kailux
                 break;
         }
         mOnInfoLog(std::format("Loaded '{}' successfully in {:.3f}ms.",
-                               meshName, Clock::get_elapsed<float, TimeType::Milliseconds>(now)));
+                               meshName, clock::get_elapsed<float, TimeType::Milliseconds>(now)));
     }
 
     void AssetPipeline::ProcessLoadedMesh(Scene &scene, const PendingMeshData &data)
     {
         const auto parentEntity{CreateParentMeshEntity(scene, data)};
-        const auto now{Clock::now()};
+        const auto now{clock::now()};
 
         if (const auto it{mMeshCache.find(data.path)}; it != mMeshCache.end())
         {
@@ -311,7 +311,7 @@ namespace kailux
 
             mOnInfoLog(std::format("Reused '{}' from cache: {} submeshes, refCount {} ({:.3f}ms)",
                                    data.path, model.submeshes.size(), model.refCount,
-                                   Clock::get_elapsed<float, TimeType::Milliseconds>(now)));
+                                   clock::get_elapsed<float, TimeType::Milliseconds>(now)));
             return;
         }
 
@@ -424,7 +424,7 @@ namespace kailux
 
         mOnInfoLog(std::format("Loaded '{}' with {} submeshes and {} materials in {:.3f}ms",
                                data.path, model.submeshes.size(), loadData.materials.size(),
-                               Clock::get_elapsed<float, TimeType::Milliseconds>(now)));
+                               clock::get_elapsed<float, TimeType::Milliseconds>(now)));
     }
 
     void AssetPipeline::FlushCompletedUploads(Scene &scene)

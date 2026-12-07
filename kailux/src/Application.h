@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <concepts>
 #include <string>
 
@@ -88,7 +89,9 @@ namespace kailux
         Engine            mEngine;
         SceneManager      mSceneManager;
         SceneCommandQueue mSceneCommandQueue;
-        Clock             mClock;
+
+        std::chrono::steady_clock::time_point mLastFrameStart{clock::now()};
+
         ThreadDispatcher  mThreadDispatcher;
         LayerStack        mLayerStack;
     };
