@@ -9,7 +9,7 @@ namespace kailux::editor_theme
         constexpr const char* kFontPath{"assets/fonts/Inter-Regular.ttf"};
         auto& io{ImGui::GetIO()};
         if (std::filesystem::exists(kFontPath))
-            if (auto* font{io.Fonts->AddFontFromFileTTF(kFontPath, 15.f)})
+            if (auto* font{io.Fonts->AddFontFromFileTTF(kFontPath, 20.f)})
                 io.FontDefault = font;
 
         auto& style{ImGui::GetStyle()};

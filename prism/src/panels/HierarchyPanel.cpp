@@ -146,8 +146,8 @@ namespace kailux
             }
             ImGui::Spacing();
 
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f, 2.f));
-            ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 14.f);
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2{6.f, 4.f});
+            ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 18.f);
 
             auto view = registry.view<TagComponent>();
             for (auto entity: view)
@@ -413,7 +413,7 @@ namespace kailux
         if (!hierarchy || hierarchy->children.empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.f, 5.f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{8.f, 7.f});
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.f, 0.f, 0.f, 0.f));
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.f, 0.f, 0.f, 0.f));
