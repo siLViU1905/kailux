@@ -35,8 +35,16 @@ namespace kailux
         ImGui::Spacing();
 
         std::vector<Path> entries;
-        for (const auto& entry : std::filesystem::directory_iterator(mCurrentPath))
+        std::error_code iteratorEc;
+        for (const auto& entry : std::filesystem::directory_iterator(mCurrentPath, iteratorEc))
             entries.push_back(entry);
+        if (iteratorEc)
+        {
+            ImGui::TextUnformatted("Could not open this folder.");
+            ImGui::TextWrapped("%s", iteratorEc.message().c_str());
+            return;
+        }
+
         std::ranges::sort(entries);
 
         constexpr float kTileWidth{104.f};
