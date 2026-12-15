@@ -35,6 +35,7 @@ add_library(kailux STATIC
         src/utilities/FreeListZone.cpp
         src/utilities/Bounds.cpp
         src/utilities/FileWatcher.cpp
+        src/utilities/ProcessMonitor.cpp
         src/passes/SkyboxPass.cpp
         src/passes/ComputePicker.cpp
         src/passes/OutlinePass.cpp
@@ -146,6 +147,7 @@ target_link_libraries(kailux PUBLIC
         meshoptimizer::meshoptimizer
         OpenAL::OpenAL
         dr_libs::dr_libs
+        libuv::uv_a
 )
 
 target_precompile_headers(kailux PUBLIC

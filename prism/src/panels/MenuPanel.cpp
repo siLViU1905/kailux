@@ -223,6 +223,16 @@ namespace kailux
         mPhysicsInfo = {lastUpdate, tickRate};
     }
 
+    bool MenuPanel::IsProfilerOpen() const
+    {
+        return mShowProfiler;
+    }
+
+    void MenuPanel::SetProcessStats(const ProcessStats &stats)
+    {
+        mProcessStats = stats;
+    }
+
     void MenuPanel::SetDeviceInfo(const DeviceInfo &info)
     {
         mDeviceInfo = info;
@@ -254,6 +264,21 @@ namespace kailux
         ImGui::Separator();
 
         ImGui::Text("Physics: %.2f ms  (%.0f Hz)", mPhysicsInfo.lastUpdateMs, mPhysicsInfo.tickRate);
+
+        ImGui::SeparatorText("Process");
+        if (mProcessStats.cpuPercent)
+            ImGui::Text("CPU: %.1f%%", *mProcessStats.cpuPercent);
+        else
+            ImGui::TextUnformatted("CPU: N/A");
+        constexpr float kBytesPerMiB{1024.f * 1024.f};
+        if (mProcessStats.residentBytes)
+            ImGui::Text("RAM (RSS): %.1f MiB", *mProcessStats.residentBytes / kBytesPerMiB);
+        else
+            ImGui::TextUnformatted("RAM (RSS): N/A");
+        if (mProcessStats.vramBytes)
+            ImGui::Text("VRAM (est.): %.1f MiB", *mProcessStats.vramBytes / kBytesPerMiB);
+        else
+            ImGui::TextUnformatted("VRAM (est.): N/A");
 
         ImGui::End();
     }

@@ -1,5 +1,6 @@
 #pragma once
 #include "Panel.h"
+#include "../../kailux/src/utilities/ProcessMonitor.h"
 
 namespace kailux
 {
@@ -24,6 +25,8 @@ namespace kailux
         void SetOnRenderScaleChange(OnRenderScaleChange&& callback);
 
         void SetPhysicsInfo(float lastUpdate, float tickRate);
+        bool IsProfilerOpen() const;
+        void SetProcessStats(const ProcessStats& stats);
         void SetDeviceInfo(const DeviceInfo &info);
 
     private:
@@ -53,6 +56,8 @@ namespace kailux
             float tickRate{};
         };
         PhysicsInfo mPhysicsInfo;
+
+        ProcessStats mProcessStats;
 
         DeviceInfo mDeviceInfo;
         bool       mShowDevicesInfo{};

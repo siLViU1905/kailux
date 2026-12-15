@@ -152,7 +152,30 @@ namespace kailux
 
     DeviceInfo Context::GetDeviceInfo() const
     {
-        return extract_device_info(mPhysicalDevice);
+        return mDeviceInfo;
+    }
+
+    std::optional<uint64_t> Context::GetProcessVramBytes() const
+    {
+        const auto& extensions{mDeviceInfo.extensions};
+        if (!std::ranges::contains(extensions, vk::EXTMemoryBudgetExtensionName))
+            return std::nullopt;
+
+        const auto chain{
+            mPhysicalDevice.getMemoryProperties2<
+                vk::PhysicalDeviceMemoryProperties2,
+                vk::PhysicalDeviceMemoryBudgetPropertiesEXT
+            >()
+        };
+        const auto& memory{chain.get<vk::PhysicalDeviceMemoryProperties2>().memoryProperties};
+        const auto& budget{chain.get<vk::PhysicalDeviceMemoryBudgetPropertiesEXT>()};
+
+        uint64_t bytes{};
+        for (uint32_t i{}; i < memory.memoryHeapCount; ++i)
+            if (memory.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal)
+                bytes += budget.heapUsage[i];
+
+        return bytes;
     }
 
     std::vector<const char *> Context::get_required_extensions()
@@ -295,6 +318,7 @@ namespace kailux
             throw std::runtime_error("Failed to find a suitable GPU");
 
         mPhysicalDevice = *best;
+        mDeviceInfo = extract_device_info(mPhysicalDevice);
     }
 
     void Context::CreateLogicalDevice()

@@ -32,6 +32,7 @@ class kailux(ConanFile):
         self.requires("meshoptimizer/1.0")
         self.requires("openal-soft/1.24.3")
         self.requires("dr_libs/cci.20230529")
+        self.requires("libuv/1.53.0")
 
     def configure(self):
         self.options["imgui"].with_glfw = True

@@ -204,7 +204,7 @@ namespace kailux
         {
             mEngine.SetRenderScale(scale);
         });
-        menuPanel.SetDeviceInfo(mEngine.GetDeviceInfo());
+        menuPanel.SetDeviceInfo(mEngine.GetContext().GetDeviceInfo());
         auto& projectPanel{GetPanel<ProjectPanel>()};
         projectPanel.GetAssetBrowser().SetOnImportFiles([this]()
         {
@@ -340,6 +340,10 @@ namespace kailux
         mMenuPanel.SetPhysicsInfo(
             mEngine.GetPhysicsSystem().GetLastUpdateMs(),
             mEngine.GetPhysicsSystem().GetTickRate()
+        );
+
+        mMenuPanel.SetProcessStats(
+            mProcessMonitor.Update(mEngine.GetContext(), mMenuPanel.IsProfilerOpen())
         );
 
         mSimulationWasRunning = isSimulationRunning;

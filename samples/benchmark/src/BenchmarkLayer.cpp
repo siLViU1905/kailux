@@ -130,7 +130,7 @@ namespace benchmark
     void BenchmarkLayer::WriteHeader()
     {
         mOutput << "# kailux benchmark\n";
-        mOutput << std::format("# device: {}\n", mEngine.GetDeviceInfo().deviceName);
+        mOutput << std::format("# device: {}\n", mEngine.GetContext().GetDeviceInfo().deviceName);
         mOutput << std::format("# sample_interval_s: {}\n", kSampleIntervalSeconds);
         mOutput << std::format("# warmup_s: {}\n", kWarmupSeconds);
         mOutput << "# all timings are in milliseconds, an empty gpu value means the pass was not recorded\n";

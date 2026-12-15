@@ -97,6 +97,7 @@ find_package(TBB REQUIRED)
 find_package(meshoptimizer REQUIRED)
 find_package(OpenAL REQUIRED)
 find_package(dr_libs REQUIRED)
+find_package(libuv REQUIRED)
 
 set(KAILUX_SHADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/kailux/src/shaders")
 set(KAILUX_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")

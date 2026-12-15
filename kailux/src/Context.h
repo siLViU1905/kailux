@@ -28,7 +28,8 @@ namespace kailux
         vk::SampleCountFlagBits GetMaxUsableSampleCount() const;
         bool                    HasDedicatedTransferQueue() const;
 
-        DeviceInfo GetDeviceInfo() const;
+        DeviceInfo              GetDeviceInfo() const;
+        std::optional<uint64_t> GetProcessVramBytes() const;
 
         friend class Swapchain;
         friend class FrameData;
