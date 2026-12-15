@@ -35,6 +35,7 @@ add_library(kailux STATIC
         src/utilities/FreeListZone.cpp
         src/utilities/Bounds.cpp
         src/utilities/FileWatcher.cpp
+        src/utilities/ProcessMonitor.cpp
         src/passes/SkyboxPass.cpp
         src/passes/ComputePicker.cpp
         src/passes/OutlinePass.cpp
