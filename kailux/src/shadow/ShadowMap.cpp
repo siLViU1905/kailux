@@ -106,7 +106,6 @@ namespace kailux
         if (mLayout == vk::ImageLayout::eDepthAttachmentOptimal)
             return;
 
-        // Preserve cached point light faces when only some cubes need updating.
         recorder.ApplyImageBarrier({
             GetImage(), mLayout, vk::ImageLayout::eDepthAttachmentOptimal,
             vk::PipelineStageFlagBits2::eFragmentShader,
@@ -123,7 +122,6 @@ namespace kailux
         if (mLayout == vk::ImageLayout::eShaderReadOnlyOptimal)
             return;
 
-        // Descriptors need a readable layout even when shadows start disabled.
         recorder.ApplyImageBarrier({
             GetImage(), mLayout, vk::ImageLayout::eShaderReadOnlyOptimal,
             vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,

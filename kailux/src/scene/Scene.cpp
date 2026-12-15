@@ -281,7 +281,13 @@ namespace kailux
 
     SceneData Scene::GetData() const
     {
-        return {GetLightData()};
+        const auto &fog{GetGraphicsSettings().fog};
+        const bool applyFog{fog.enabled && fog.endDistance > fog.startDistance};
+        return {
+            .lights = GetLightData(),
+            .fogColorAndStrength = {fog.color, applyFog ? fog.strength : 0.f},
+            .fogDistances = {fog.startDistance, fog.endDistance, 0.f, 0.f}
+        };
     }
 
     LightsData Scene::GetLightData() const

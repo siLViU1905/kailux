@@ -75,6 +75,7 @@ namespace kailux
                     if (ImGui::Combo("Shadows", &shadowMode, "Disabled\0Directional Only\0Point Only\0All\0"))
                         graphics.shadowMode = static_cast<ShadowMode>(shadowMode);
 
+                    render_fog_settings(graphics.fog);
                     render_lod_settings("Scene LOD", graphics.sceneLod);
                     render_lod_settings("Simulation LOD", graphics.simulationLod);
                     ImGui::Separator();
@@ -119,6 +120,22 @@ namespace kailux
             if (mShowDevicesInfo)
                 RenderDeviceInfo();
         }
+    }
+
+    void MenuPanel::render_fog_settings(FogSettings &fog)
+    {
+        if (!ImGui::BeginMenu("Distance Fog"))
+            return;
+
+        ImGui::Checkbox("Enabled", &fog.enabled);
+        ImGui::BeginDisabled(!fog.enabled);
+        ImGui::DragFloat("Start distance", &fog.startDistance, 0.1f, 0.f, FLT_MAX, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::DragFloat("End distance", &fog.endDistance, 0.1f, 0.f, FLT_MAX, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Strength", &fog.strength, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::ColorEdit3("Color", glm::value_ptr(fog.color));
+        ImGui::EndDisabled();
+        fog.Clamp();
+        ImGui::EndMenu();
     }
 
     void MenuPanel::render_lod_settings(const char *label, LodSettings &lod)

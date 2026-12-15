@@ -12,6 +12,8 @@ namespace kailux
         LightsData lights;
         DirectionalShadowsData directionalShadows;
         PointShadowViewsData pointShadows;
+        glm::vec4 fogColorAndStrength{};
+        glm::vec4 fogDistances{};
     };
 
     KAILUX_CHECK_DATA_STRUCTURE_SIZE(SceneData)

@@ -10,7 +10,6 @@ namespace kailux
     {
         if (!scene.GetGraphicsSettings().HasPointShadows() || camera == entt::null)
         {
-            // Forget cached lights so re-enabling shadows redraws every occupied cube.
             mSlots = {};
             mData = {};
             return;

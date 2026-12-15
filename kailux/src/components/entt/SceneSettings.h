@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <limits>
 #include "Core.h"
 
@@ -28,10 +29,28 @@ namespace kailux
         All
     };
 
+    struct FogSettings
+    {
+        bool      enabled{true};
+        float     startDistance{15.f};
+        float     endDistance{60.f};
+        float     strength{0.55f};
+        glm::vec3 color{0.20f, 0.28f, 0.36f};
+
+        void Clamp()
+        {
+            startDistance = std::max(startDistance, 0.f);
+            endDistance = std::max(endDistance, startDistance + 0.01f);
+            strength = std::clamp(strength, 0.f, 1.f);
+            color = glm::clamp(color, 0.f, 1.f);
+        }
+    };
+
     struct GraphicsSettings
     {
         glm::vec3   outlineColor{1.f, 0.f, 0.f};
         ShadowMode  shadowMode{ShadowMode::All};
+        FogSettings fog{};
         LodSettings sceneLod{.limitError = false};
         LodSettings simulationLod{};
 

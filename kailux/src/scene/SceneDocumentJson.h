@@ -58,6 +58,8 @@ namespace kailux
         lod.errorThreshold = std::clamp(js.value("errorThreshold", lod.errorThreshold), 0.f, LodSettings::kMaxError);
     }
 
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FogSettings, enabled, startDistance, endDistance, strength, color)
+
     NLOHMANN_JSON_SERIALIZE_ENUM(ShadowMode, {
         {ShadowMode::All, "all"},
         {ShadowMode::Disabled, "disabled"},
@@ -70,6 +72,7 @@ namespace kailux
         js = {
             {"outlineColor", graphics.outlineColor},
             {"shadowMode", graphics.shadowMode},
+            {"fog", graphics.fog},
             {"sceneLod", graphics.sceneLod},
             {"simulationLod", graphics.simulationLod}
         };
@@ -79,6 +82,8 @@ namespace kailux
     {
         graphics.outlineColor = glm::clamp(js.value("outlineColor", graphics.outlineColor), 0.f, 1.f);
         graphics.shadowMode = js.value("shadowMode", graphics.shadowMode);
+        graphics.fog = js.value("fog", FogSettings{});
+        graphics.fog.Clamp();
         if (js.contains("sceneLod"))
             js.at("sceneLod").get_to(graphics.sceneLod);
         if (js.contains("simulationLod"))
