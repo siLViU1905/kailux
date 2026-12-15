@@ -92,6 +92,11 @@ namespace kailux
 
         SceneLoadContext GetSceneLoadContext(const Window &window);
 
+        decltype(auto) GetContext(this auto&& self)
+        {
+            return (self.mContext);
+        }
+
         decltype(auto) GetPhysicsSystem(this auto&& self)
         {
             return (self.mPhysicsSystem);
@@ -145,8 +150,6 @@ namespace kailux
         void AddParticleEmitterEntity(Scene& scene, const ParticleEmitterSettings& settings = {});
         bool AddParticleEmitterToEntity(Scene& scene, entt::entity entity, const ParticleEmitterSettings& settings = {});
         void EmitParticles(const glm::vec3& position, const ParticleBurst& burst);
-
-        DeviceInfo GetDeviceInfo() const;
 
         void SetRenderScale(float scale);
 

@@ -204,7 +204,7 @@ namespace kailux
         {
             mEngine.SetRenderScale(scale);
         });
-        menuPanel.SetDeviceInfo(mEngine.GetDeviceInfo());
+        menuPanel.SetDeviceInfo(mEngine.GetContext().GetDeviceInfo());
         auto& projectPanel{GetPanel<ProjectPanel>()};
         projectPanel.GetAssetBrowser().SetOnImportFiles([this]()
         {

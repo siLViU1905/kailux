@@ -2561,11 +2561,6 @@ namespace kailux
         mParticleSystem.QueueBurst(position, burst);
     }
 
-    DeviceInfo Engine::GetDeviceInfo() const
-    {
-        return mContext.GetDeviceInfo();
-    }
-
     void Engine::SetRenderScale(float scale)
     {
         scale = std::clamp(scale, kMinRenderScale, 1.f);
