@@ -9,6 +9,10 @@ namespace kailux
         mData = {};
         mData.params.x = 0.f;
 
+        const auto &graphics{scene.GetGraphicsSettings()};
+        if (!graphics.HasDirectionalShadows())
+            return;
+
         const auto &registry{scene.GetEntityRegistry()};
         const auto sun{scene.GetSun()};
 
@@ -28,15 +32,17 @@ namespace kailux
         if (glm::length(direction) < 0.0001f)
             return;
 
-        mSetup = shadow_cascades::build(
-            shadow_cascades::make_build_info(*cameraComponent, extent, direction)
-        );
+        auto info{shadow_cascades::make_build_info(*cameraComponent, extent, direction)};
+        info.maxShadowDistance = graphics.shadowQuality.distance;
+        info.resolution = static_cast<float>(graphics.shadowQuality.directionalResolution);
+        mSetup = shadow_cascades::build(info);
 
         for (uint32_t i{}; i < details::kShadowCascadeCount; ++i)
             mData.cascades[i].viewProjection = mSetup.viewProjections[i];
 
         mData.splitDepths = mSetup.splitDepths;
         mData.params.x = 1.f;
+        mData.params.w = static_cast<float>(graphics.shadowQuality.filterRadius);
     }
 
     const DirectionalShadowData &DirectionalShadowSet::GetData() const

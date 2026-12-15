@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "components/entt/CameraComponent.h"
+#include "components/entt/SceneSettings.h"
 #include "components/gpu/DirectionalLightData.h"
 #include "components/gpu/MeshMaterialData.h"
 #include "components/math/Transform.h"
@@ -23,7 +24,7 @@ namespace kailux
         uint8_t major{};
         uint8_t minor{};
     };
-    constexpr Version kSceneVersion{5, 3};
+    constexpr Version kSceneVersion{5, 4};
     constexpr Version kPlaneMeshVersion{5, 2};
 
     constexpr uint32_t kNoEntity{~0u};
@@ -148,6 +149,7 @@ namespace kailux
     {
         Version                        version{kSceneVersion};
         SceneMeta                      meta{};
+        GraphicsSettings               graphics{};
         SunData                        sun{};
         uint32_t                       mainCamera{kNoEntity};
         std::optional<CameraComponent> editorCamera{};

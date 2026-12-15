@@ -20,8 +20,9 @@ namespace kailux
     {
         std::array<PointShadowData, details::kMaxPointShadows> slots{};
 
-        // x = number of occupied slots
-        glm::uvec4                                             count{};
+        uint32_t  count{};
+        float     maxDistance{};
+        glm::vec2 padding{};
     };
 
     KAILUX_CHECK_DATA_STRUCTURE_SIZE(PointShadowsData)

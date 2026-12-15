@@ -93,8 +93,9 @@ struct PointShadow
 struct PointShadowView
 {
     PointShadow slots[kMaxPointShadows];
-    // x = number of occupied slots
-    uvec4       count;
+    uint count;
+    float maxDistance;
+    vec2 padding;
 };
 uint findPointShadowSlot(uint lightIndex);
 float samplePointShadow(uint slot, vec3 worldPos, vec3 N);
@@ -113,6 +114,9 @@ layout (std430, set = 0, binding = 3) readonly buffer SceneBuffer {
     DirectionalShadow directionalShadows[kMaxCameraViews];
 
     PointShadowView pointShadows[kMaxCameraViews];
+
+    vec4 fogColorAndStrength;
+    vec4 fogDistances;
 } sceneData;
 
 layout (set = 0, binding = 4) uniform samplerCube skyboxSampler;
@@ -220,6 +224,9 @@ void main()
         Lo = (kD * albedo / PI + specular) * radiance * NdotL * shadow;
     }
 
+    float pointShadowFar = sceneData.pointShadows[fragCameraIdx].maxDistance;
+    bool usePointShadows = sceneData.pointShadows[fragCameraIdx].count > 0u && fragViewDepth < pointShadowFar;
+    float pointShadowFade = usePointShadows ? smoothstep(pointShadowFar * 0.9, pointShadowFar, fragViewDepth) : 1.0;
     for (uint i = 0u; i < sceneData.pointLightCount; ++i)
     {
         vec3 contribution = calcPointLight(
@@ -233,25 +240,22 @@ void main()
             F0
         );
 
-        uint slot = findPointShadowSlot(i);
-        if(slot != ~0u)
-            contribution *= samplePointShadow(slot, fragPos, N);
+        if (usePointShadows)
+        {
+            uint slot = findPointShadowSlot(i);
+            if (slot != ~0u)
+                contribution *= mix(samplePointShadow(slot, fragPos, N), 1.0, pointShadowFade);
+        }
 
         Lo += contribution;
     }
 
     vec3 color = (Lo + ambient) * fragExposure + emissive;
 
-    const uint kSimulationViewCameraIndex = 1u;
-    if (fragCameraIdx == kSimulationViewCameraIndex)
+    if (sceneData.fogColorAndStrength.w > 0.0)
     {
-        const float kFogStart = 15.0;
-        const float kFogEnd = 60.0;
-        const float kFogStrength = 0.55;
-        const vec3  kFogColor = vec3(0.20, 0.28, 0.36);
-
-        float fog = smoothstep(kFogStart, kFogEnd, fragViewDepth) * kFogStrength;
-        color = mix(color, kFogColor, fog);
+        float fog = smoothstep(sceneData.fogDistances.x, sceneData.fogDistances.y, fragViewDepth);
+        color = mix(color, sceneData.fogColorAndStrength.rgb, fog * sceneData.fogColorAndStrength.w);
     }
 
     color = toneMapACES(color);
@@ -440,23 +444,24 @@ float sampleDirectionalShadow(uint cascade, vec3 worldPos, vec3 N, vec3 L)
     float reference = ndc.z - bias;
 
     vec2 texel = 1.0 / vec2(textureSize(shadowMapSampler, 0).xy);
-    float radius = shadowView.params.w;
+    int radius = int(shadowView.params.w);
 
     float sum = 0.0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
+    for (int y = -radius; y <= radius; ++y)
+        for (int x = -radius; x <= radius; ++x)
             sum += texture(
                 shadowMapSampler,
-                vec4(uv + vec2(x, y) * texel * radius,
+                vec4(uv + vec2(x, y) * texel,
                 float(fragCameraIdx * kShadowCascadeCount + cascade),
                 reference));
 
-    return sum / 9.0;
+    int width = 2 * radius + 1;
+    return sum / float(width * width);
 }
 
 uint findPointShadowSlot(uint lightIndex)
 {
-    for (uint slot = 0; slot < sceneData.pointShadows[fragCameraIdx].count.x; ++slot)
+    for (uint slot = 0; slot < sceneData.pointShadows[fragCameraIdx].count; ++slot)
         if (sceneData.pointShadows[fragCameraIdx].slots[slot].lightIndex.x == lightIndex)
             return slot;
 
@@ -483,6 +488,10 @@ float samplePointShadow(uint slot, vec3 worldPos, vec3 N)
     float biased = max(d - shadowSlot.params.y, kPointShadowNear);
     float reference = farPlane * (biased - kPointShadowNear) / ((farPlane - kPointShadowNear) * biased);
 
+    float sum = texture(pointShadowSamplers[cube], vec4(v, reference));
+    if (shadowSlot.params.w < 0.5)
+        return sum;
+
     vec3 dir = normalize(v);
     vec3 helper = abs(dir.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
     vec3 t = normalize(cross(helper, dir));
@@ -491,11 +500,17 @@ float samplePointShadow(uint slot, vec3 worldPos, vec3 N)
     float spread = shadowSlot.params.w * d * 2.0
     / float(textureSize(pointShadowSamplers[cube], 0).x);
 
-    float sum = texture(pointShadowSamplers[cube], vec4(v, reference));
     sum += texture(pointShadowSamplers[cube], vec4(v + t * spread, reference));
     sum += texture(pointShadowSamplers[cube], vec4(v - t * spread, reference));
     sum += texture(pointShadowSamplers[cube], vec4(v + b * spread, reference));
     sum += texture(pointShadowSamplers[cube], vec4(v - b * spread, reference));
 
-    return sum / 5.0;
+    if (shadowSlot.params.w < 1.5)
+        return sum / 5.0;
+
+    sum += texture(pointShadowSamplers[cube], vec4(v + (t + b) * spread, reference));
+    sum += texture(pointShadowSamplers[cube], vec4(v - (t + b) * spread, reference));
+    sum += texture(pointShadowSamplers[cube], vec4(v + (t - b) * spread, reference));
+    sum += texture(pointShadowSamplers[cube], vec4(v - (t - b) * spread, reference));
+    return sum / 9.0;
 }

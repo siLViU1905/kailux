@@ -1,6 +1,8 @@
 #include "MenuPanel.h"
 
 #include <fstream>
+#include <span>
+#include <string>
 #include <glm/gtc/type_ptr.hpp>
 #include "EditorTheme.h"
 #include "components/entt/SceneSettings.h"
@@ -67,28 +69,21 @@ namespace kailux
 
             if (ImGui::BeginMenu("Scene"))
             {
-                auto &settings{scene.GetEntityRegistry().get<SceneSettings>(scene.GetSettingsEntity())};
-                if (ImGui::BeginMenu("Outline"))
+                if (ImGui::BeginMenu("Graphics"))
                 {
-                    ImGui::ColorEdit3("Color", glm::value_ptr(settings.outlineColor));
-                    ImGui::EndMenu();
-                }
-                if (ImGui::BeginMenu("Geometry"))
-                {
-                    int sceneLod{static_cast<int>(settings.sceneMaxLod)};
-                    int simulationLod{static_cast<int>(settings.simulationMaxLod)};
-                    ImGui::SliderInt("Scene max lod", &sceneLod, 0, details::kMaxGeometryLods - 1);
-                    ImGui::SliderInt("Simulation max lod", &simulationLod, 0, details::kMaxGeometryLods - 1);
-                    settings.sceneMaxLod = sceneLod;
-                    settings.simulationMaxLod = simulationLod;
+                    auto &graphics{scene.GetGraphicsSettings()};
+                    ImGui::ColorEdit3("Outline color", glm::value_ptr(graphics.outlineColor));
+                    int shadowMode{static_cast<int>(graphics.shadowMode)};
+                    if (ImGui::Combo("Shadows", &shadowMode, "Disabled\0Directional Only\0Point Only\0All\0"))
+                        graphics.shadowMode = static_cast<ShadowMode>(shadowMode);
 
-                    float sceneLodError{settings.sceneLodErrorThreshold};
-                    float simulationLodError{settings.simulationLodErrorThreshold};
-                    ImGui::SliderFloat("Scene lod error", &sceneLodError, 0.f, 10.f);
-                    ImGui::SliderFloat("Simulation lod error", &simulationLodError, 0.f, 10.f);
-                    settings.sceneLodErrorThreshold = sceneLodError;
-                    settings.simulationLodErrorThreshold = simulationLodError;
-
+                    render_shadow_quality(graphics.shadowQuality);
+                    render_fog_settings(graphics.fog);
+                    render_lod_settings("Scene LOD", graphics.sceneLod);
+                    render_lod_settings("Simulation LOD", graphics.simulationLod);
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Reset graphics to defaults"))
+                        graphics = GraphicsSettings{};
                     ImGui::EndMenu();
                 }
                 ImGui::EndMenu();
@@ -128,6 +123,79 @@ namespace kailux
             if (mShowDevicesInfo)
                 RenderDeviceInfo();
         }
+    }
+
+    void MenuPanel::render_shadow_quality(ShadowQualitySettings &quality)
+    {
+        if (!ImGui::BeginMenu("Shadow Quality"))
+            return;
+
+        static constexpr std::array kNames{"Low", "Medium", "High", "Ultra"};
+        static_assert(kNames.size() == kShadowQualityPresets.size());
+        const auto preset{std::ranges::find(kShadowQualityPresets, quality)};
+        const char *preview{preset == kShadowQualityPresets.end()
+                                ? "Custom"
+                                : kNames[preset - kShadowQualityPresets.begin()]};
+        if (ImGui::BeginCombo("Preset", preview))
+        {
+            for (size_t i{}; i < kNames.size(); ++i)
+                if (ImGui::Selectable(kNames[i], quality == kShadowQualityPresets[i]))
+                    quality = kShadowQualityPresets[i];
+            ImGui::EndCombo();
+        }
+
+        ImGui::DragFloat("Distance", &quality.distance, 0.5f, ShadowQualitySettings::kMinDistance,
+                         ShadowQualitySettings::kMaxDistance, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+
+        const auto resolutionCombo = [](const char *label, uint32_t &value, std::span<const uint32_t> resolutions)
+        {
+            if (!ImGui::BeginCombo(label, std::to_string(value).c_str()))
+                return;
+            for (const auto resolution : resolutions)
+                if (ImGui::Selectable(std::to_string(resolution).c_str(), resolution == value))
+                    value = resolution;
+            ImGui::EndCombo();
+        };
+        resolutionCombo("Directional resolution", quality.directionalResolution, ShadowQualitySettings::kDirectionalResolutions);
+        resolutionCombo("Point resolution", quality.pointResolution, ShadowQualitySettings::kPointResolutions);
+
+        int radius{static_cast<int>(quality.filterRadius)};
+        if (ImGui::Combo("Filtering", &radius, "Single sample\0Standard PCF\0Wide PCF\0"))
+            quality.filterRadius = static_cast<uint32_t>(radius);
+        ImGui::EndMenu();
+    }
+
+    void MenuPanel::render_fog_settings(FogSettings &fog)
+    {
+        if (!ImGui::BeginMenu("Distance Fog"))
+            return;
+
+        ImGui::Checkbox("Enabled", &fog.enabled);
+        ImGui::BeginDisabled(!fog.enabled);
+        ImGui::DragFloat("Start distance", &fog.startDistance, 0.1f, 0.f, FLT_MAX, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::DragFloat("End distance", &fog.endDistance, 0.1f, 0.f, FLT_MAX, "%.2f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Strength", &fog.strength, 0.f, 1.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::ColorEdit3("Color", glm::value_ptr(fog.color));
+        ImGui::EndDisabled();
+        fog.Clamp();
+        ImGui::EndMenu();
+    }
+
+    void MenuPanel::render_lod_settings(const char *label, LodSettings &lod)
+    {
+        if (!ImGui::BeginMenu(label))
+            return;
+
+        int maxLod{static_cast<int>(lod.maxLod)};
+        if (ImGui::SliderInt("Max LOD", &maxLod, 0, LodSettings::kMaxLod, "%d", ImGuiSliderFlags_AlwaysClamp))
+            lod.maxLod = static_cast<uint32_t>(maxLod);
+
+        ImGui::Checkbox("Limit pixel error", &lod.limitError);
+        ImGui::BeginDisabled(!lod.limitError);
+        ImGui::SliderFloat("Pixel error", &lod.errorThreshold, 0.f, LodSettings::kMaxError,
+                           "%.2f px", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::EndDisabled();
+        ImGui::EndMenu();
     }
 
     void MenuPanel::SetOnSceneOpen(OnSceneOpen &&callback)

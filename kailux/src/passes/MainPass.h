@@ -147,6 +147,8 @@ namespace kailux
         };
 
     public:
+        static constexpr uint32_t kMeshDirectionalShadowBinding{8};
+
         static constexpr uint32_t kMeshTextureBindStart = []() constexpr -> uint32_t {
             for (uint32_t i = 0; i < kDescriptorLayoutBindings.size(); ++i)
             {

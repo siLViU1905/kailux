@@ -62,6 +62,7 @@ namespace kailux::scene_serializer
         SceneDocument document;
         document.version = kSceneVersion;
         document.meta = scene.GetMeta();
+        document.graphics = scene.GetGraphicsSettings();
 
         const auto& registry = scene.GetEntityRegistry();
         if (scene.GetSun() != entt::null && registry.all_of<SunData>(scene.GetSun()))

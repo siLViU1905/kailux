@@ -195,8 +195,9 @@ namespace kailux
         void CreateComputeCuller();
         void CreateComputeCompactor();
 
-        void CreateDirectionalShadowMap();
-        void CreatePointShadowMap();
+        ShadowMap CreateDirectionalShadowMap(uint32_t resolution) const;
+        ShadowMap CreatePointShadowMap(uint32_t resolution) const;
+        void UpdateShadowMaps(GraphicsSettings &graphics);
 
         void CreateSceneViews();
         void AcquireViewTextureIds();
@@ -209,8 +210,8 @@ namespace kailux
         void                                        Submit(const FrameData& frame, vk::Semaphore imageAvailableSemaphore, vk::Semaphore renderFinishedSemaphore) const;
         void                                        RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
         void                                        RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const;
-        void                                        RecordDirectionalShadows(const FrameData &frame, CommandRecorder &recorder, uint32_t viewIndex) const;
-        void                                        RecordPointShadows(const FrameData& frame, CommandRecorder &recorder, uint32_t viewIndex) const;
+        void                                        RecordDirectionalShadows(const FrameData &frame, CommandRecorder &recorder, uint32_t viewIndex);
+        void                                        RecordPointShadows(const FrameData& frame, CommandRecorder &recorder, uint32_t viewIndex);
         void                                        RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const;
         void                                        RecordImGuiData(Scene &scene, const FrameData& frame);
         void                                        RecordPicker(const FrameData& frame, const CommandRecorder &recorder) const;
@@ -258,12 +259,6 @@ namespace kailux
         static constexpr float kMinRenderScale{0.25f};
 
         static glm::ivec2 apply_scale(glm::ivec2 extent, float scale);
-
-        void TransitionForShadowPass(const FrameData& frame, const CommandRecorder& recorder) const;
-        void TransitionShadowMapForSampling(const FrameData& frame, const CommandRecorder& recorder) const;
-
-        void TransitionForPointShadowPass(const FrameData& frame, const CommandRecorder& recorder) const;
-        void TransitionPointShadowMapForSampling(const FrameData& frame, const CommandRecorder& recorder) const;
 
         void TransitionForMainPass(const RenderTarget &sceneView, const CommandRecorder& recorder) const;
         void TransitionForSimulationPass(const CommandRecorder &recorder) const;

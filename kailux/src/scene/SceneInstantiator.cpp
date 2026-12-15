@@ -30,6 +30,7 @@ namespace kailux::scene_instantiator
                 "Scene contains {} cameras, limit is {}", cameraCount, details::kMaxCameras));
 
         scene.SetMeta(document.meta);
+        scene.GetGraphicsSettings() = document.graphics;
 
         auto& registry = scene.GetEntityRegistry();
 

@@ -94,6 +94,8 @@ namespace kailux
         void                  SetMainCamera(entt::entity camera);
         entt::entity          GetSun() const;
         entt::entity          GetSettingsEntity() const;
+        GraphicsSettings&       GetGraphicsSettings();
+        const GraphicsSettings& GetGraphicsSettings() const;
         SceneData             GetData() const;
         LightsData            GetLightData() const;
 

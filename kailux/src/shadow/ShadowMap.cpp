@@ -1,34 +1,27 @@
 #include "ShadowMap.h"
 
 #include "../Log.h"
+#include "command/CommandRecorder.h"
 
 namespace kailux
 {
     ShadowMap::ShadowMap() = default;
 
-    ShadowMap::ShadowMap(ShadowMap &&other) noexcept : mImage(std::move(other.mImage)),
-                                                       mMemory(std::move(other.mMemory)),
-                                                       mArrayView(std::move(other.mArrayView)),
-                                                       mLayerViews(std::move(other.mLayerViews)),
-                                                       mCubeViews(std::move(other.mCubeViews)),
-                                                       mSampler(std::move(other.mSampler)),
-                                                       mResolution(other.mResolution),
-                                                       mLayerCount(other.mLayerCount)
-    {
-    }
+    ShadowMap::ShadowMap(ShadowMap &&other) noexcept = default;
 
     ShadowMap & ShadowMap::operator=(ShadowMap &&other) noexcept
     {
         if (this != &other)
         {
-            mImage = std::move(other.mImage);
-            mMemory = std::move(other.mMemory);
             mArrayView = std::move(other.mArrayView);
             mLayerViews = std::move(other.mLayerViews);
             mCubeViews = std::move(other.mCubeViews);
             mSampler = std::move(other.mSampler);
+            mImage = std::move(other.mImage);
+            mMemory = std::move(other.mMemory);
             mResolution = other.mResolution;
             mLayerCount = other.mLayerCount;
+            mLayout = other.mLayout;
         }
         return *this;
     }
@@ -96,6 +89,38 @@ namespace kailux
     vk::Extent2D ShadowMap::GetExtent() const
     {
         return {mResolution, mResolution};
+    }
+
+    void ShadowMap::TransitionForRendering(const CommandRecorder &recorder)
+    {
+        if (mLayout == vk::ImageLayout::eDepthAttachmentOptimal)
+            return;
+
+        recorder.ApplyImageBarrier({
+            GetImage(), mLayout, vk::ImageLayout::eDepthAttachmentOptimal,
+            vk::PipelineStageFlagBits2::eFragmentShader,
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+            vk::AccessFlagBits2::eShaderRead,
+            vk::AccessFlagBits2::eDepthStencilAttachmentRead | vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            vk::ImageAspectFlagBits::eDepth, mLayerCount
+        });
+        mLayout = vk::ImageLayout::eDepthAttachmentOptimal;
+    }
+
+    void ShadowMap::TransitionForSampling(const CommandRecorder &recorder)
+    {
+        if (mLayout == vk::ImageLayout::eShaderReadOnlyOptimal)
+            return;
+
+        recorder.ApplyImageBarrier({
+            GetImage(), mLayout, vk::ImageLayout::eShaderReadOnlyOptimal,
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+            vk::PipelineStageFlagBits2::eFragmentShader,
+            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            vk::AccessFlagBits2::eShaderRead,
+            vk::ImageAspectFlagBits::eDepth, mLayerCount
+        });
+        mLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
     }
 
     void ShadowMap::CreateImage(const Context &context, uint32_t resolution, uint32_t layerCount, vk::Format format, bool createCube)
