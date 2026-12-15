@@ -342,6 +342,10 @@ namespace kailux
             mEngine.GetPhysicsSystem().GetTickRate()
         );
 
+        mMenuPanel.SetProcessStats(
+            mProcessMonitor.Update(mEngine.GetContext(), mMenuPanel.IsProfilerOpen())
+        );
+
         mSimulationWasRunning = isSimulationRunning;
     }
 

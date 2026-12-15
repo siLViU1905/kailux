@@ -66,6 +66,8 @@ namespace kailux
         MenuPanel         mMenuPanel;
         bool              mSimulationWasRunning{};
 
+        ProcessMonitor mProcessMonitor;
+
         FileDialog<DialogMode::SingleFile>    mLoadSceneDialog;
         FileDialog<DialogMode::SaveFile>      mSaveSceneDialog;
         FileDialog<DialogMode::MultipleFiles> mImportFilesDialog;
