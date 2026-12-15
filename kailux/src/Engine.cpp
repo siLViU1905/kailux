@@ -213,8 +213,8 @@ namespace kailux
         engine.CreateComputePicker();
         engine.CreateComputeCuller();
         engine.CreateComputeCompactor();
-        engine.CreateDirectionalShadowMap();
-        engine.CreatePointShadowMap();
+        engine.mDirectionalShadowMap = engine.CreateDirectionalShadowMap(details::kShadowMapResolution);
+        engine.mPointShadowMap = engine.CreatePointShadowMap(details::kPointShadowResolution);
 
         engine.CreateSceneViews();
         engine.CreateFrameResources();
@@ -730,26 +730,69 @@ namespace kailux
         mComputeCompactor = ComputeCompactor::create(mContext, details::kFramesInFlight);
     }
 
-    void Engine::CreateDirectionalShadowMap()
+    ShadowMap Engine::CreateDirectionalShadowMap(uint32_t resolution) const
     {
-        mDirectionalShadowMap = ShadowMap::create(
+        return ShadowMap::create(
             mContext,
-            details::kShadowMapResolution,
+            resolution,
             details::kShadowCascadeCount * details::kMaxCameraViews,
             mSwapchain.GetDepthFormat(),
             false
         );
     }
 
-    void Engine::CreatePointShadowMap()
+    ShadowMap Engine::CreatePointShadowMap(uint32_t resolution) const
     {
-        mPointShadowMap = ShadowMap::create(
+        return ShadowMap::create(
             mContext,
-            details::kPointShadowResolution,
+            resolution,
             details::kMaxPointShadows * details::kPointShadowFaceCount * details::kMaxCameraViews,
             mSwapchain.GetDepthFormat(),
             true
         );
+    }
+
+    void Engine::UpdateShadowMaps(GraphicsSettings &graphics)
+    {
+        auto &quality{graphics.shadowQuality};
+        quality.Clamp();
+        const bool resizeDirectional{graphics.HasDirectionalShadows() &&
+                                     quality.directionalResolution != mDirectionalShadowMap.GetResolution()};
+        const bool resizePoint{graphics.HasPointShadows() &&
+                               quality.pointResolution != mPointShadowMap.GetResolution()};
+        if (!resizeDirectional && !resizePoint)
+            return;
+
+        ShadowMap directional;
+        ShadowMap point;
+        try
+        {
+            if (resizeDirectional)
+                directional = CreateDirectionalShadowMap(quality.directionalResolution);
+            if (resizePoint)
+                point = CreatePointShadowMap(quality.pointResolution);
+        }
+        catch (const vk::OutOfDeviceMemoryError &)
+        {
+            if (resizeDirectional)
+                quality.directionalResolution = mDirectionalShadowMap.GetResolution();
+            if (resizePoint)
+                quality.pointResolution = mPointShadowMap.GetResolution();
+            mOnWarningLog("Insufficient GPU memory for the requested shadow maps. Kept the previous resolutions.");
+            return;
+        }
+
+        WaitIdle();
+        if (resizeDirectional)
+            std::swap(mDirectionalShadowMap, directional);
+        if (resizePoint)
+        {
+            std::swap(mPointShadowMap, point);
+            mPointShadowSets = {};
+        }
+
+        for (auto &frame : mFrames)
+            frame.RebindShadowMaps(mContext, mDirectionalShadowMap, mPointShadowMap);
     }
 
     void Engine::CreateSceneViews()
@@ -855,6 +898,8 @@ namespace kailux
 
     void Engine::Render(Scene &scene, const Window &window)
     {
+        UpdateShadowMaps(scene.GetGraphicsSettings());
+
         auto &frame{mFrames[mCurrentFrame]};
         const auto &sceneView{mSceneViews[mCurrentFrame]};
 

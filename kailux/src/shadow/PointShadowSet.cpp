@@ -8,7 +8,8 @@ namespace kailux
 {
     void PointShadowSet::Update(const Scene &scene, entt::entity camera)
     {
-        if (!scene.GetGraphicsSettings().HasPointShadows() || camera == entt::null)
+        const auto &graphics{scene.GetGraphicsSettings()};
+        if (!graphics.HasPointShadows() || camera == entt::null)
         {
             mSlots = {};
             mData = {};
@@ -47,12 +48,14 @@ namespace kailux
             auto &gpuSlot{mData.slots[slot]};
             gpuSlot.positionAndFar = glm::vec4(mSlots[slot].setup.position, mSlots[slot].setup.farPlane);
             gpuSlot.params.x = 1.f;
+            gpuSlot.params.w = static_cast<float>(graphics.shadowQuality.filterRadius);
             gpuSlot.lightIndex.x = lightIndex;
 
             ++slot;
         }
 
-        mData.count.x = slot;
+        mData.count = slot;
+        mData.maxDistance = graphics.shadowQuality.distance;
     }
 
     bool PointShadowSet::NeedsRedraw(uint32_t slot) const
@@ -81,7 +84,7 @@ namespace kailux
 
     uint32_t PointShadowSet::GetActiveCount() const
     {
-        return mData.count.x;
+        return mData.count;
     }
 
     std::array<entt::entity, details::kMaxPointShadows> PointShadowSet::GetLights() const

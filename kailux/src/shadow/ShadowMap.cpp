@@ -7,28 +7,18 @@ namespace kailux
 {
     ShadowMap::ShadowMap() = default;
 
-    ShadowMap::ShadowMap(ShadowMap &&other) noexcept : mImage(std::move(other.mImage)),
-                                                       mMemory(std::move(other.mMemory)),
-                                                       mArrayView(std::move(other.mArrayView)),
-                                                       mLayerViews(std::move(other.mLayerViews)),
-                                                       mCubeViews(std::move(other.mCubeViews)),
-                                                       mSampler(std::move(other.mSampler)),
-                                                       mResolution(other.mResolution),
-                                                       mLayerCount(other.mLayerCount),
-                                                       mLayout(other.mLayout)
-    {
-    }
+    ShadowMap::ShadowMap(ShadowMap &&other) noexcept = default;
 
     ShadowMap & ShadowMap::operator=(ShadowMap &&other) noexcept
     {
         if (this != &other)
         {
-            mImage = std::move(other.mImage);
-            mMemory = std::move(other.mMemory);
             mArrayView = std::move(other.mArrayView);
             mLayerViews = std::move(other.mLayerViews);
             mCubeViews = std::move(other.mCubeViews);
             mSampler = std::move(other.mSampler);
+            mImage = std::move(other.mImage);
+            mMemory = std::move(other.mMemory);
             mResolution = other.mResolution;
             mLayerCount = other.mLayerCount;
             mLayout = other.mLayout;

@@ -59,6 +59,8 @@ namespace kailux
     }
 
     NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FogSettings, enabled, startDistance, endDistance, strength, color)
+    NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ShadowQualitySettings, distance, directionalResolution,
+                                                    pointResolution, filterRadius)
 
     NLOHMANN_JSON_SERIALIZE_ENUM(ShadowMode, {
         {ShadowMode::All, "all"},
@@ -72,6 +74,7 @@ namespace kailux
         js = {
             {"outlineColor", graphics.outlineColor},
             {"shadowMode", graphics.shadowMode},
+            {"shadowQuality", graphics.shadowQuality},
             {"fog", graphics.fog},
             {"sceneLod", graphics.sceneLod},
             {"simulationLod", graphics.simulationLod}
@@ -82,6 +85,8 @@ namespace kailux
     {
         graphics.outlineColor = glm::clamp(js.value("outlineColor", graphics.outlineColor), 0.f, 1.f);
         graphics.shadowMode = js.value("shadowMode", graphics.shadowMode);
+        graphics.shadowQuality = js.value("shadowQuality", ShadowQualitySettings{});
+        graphics.shadowQuality.Clamp();
         graphics.fog = js.value("fog", FogSettings{});
         graphics.fog.Clamp();
         if (js.contains("sceneLod"))

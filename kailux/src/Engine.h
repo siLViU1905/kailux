@@ -195,8 +195,9 @@ namespace kailux
         void CreateComputeCuller();
         void CreateComputeCompactor();
 
-        void CreateDirectionalShadowMap();
-        void CreatePointShadowMap();
+        ShadowMap CreateDirectionalShadowMap(uint32_t resolution) const;
+        ShadowMap CreatePointShadowMap(uint32_t resolution) const;
+        void UpdateShadowMaps(GraphicsSettings &graphics);
 
         void CreateSceneViews();
         void AcquireViewTextureIds();

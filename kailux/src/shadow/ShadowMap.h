@@ -39,8 +39,8 @@ namespace kailux
         void CreateViews(const Context &context, uint32_t layerCount, vk::Format format, bool createCube);
         void CreateSampler(const Context &context);
 
-        vk::raii::Image                  mImage{nullptr};
         vk::raii::DeviceMemory           mMemory{nullptr};
+        vk::raii::Image                  mImage{nullptr};
         vk::raii::ImageView              mArrayView{nullptr};
         std::vector<vk::raii::ImageView> mLayerViews;
         std::vector<vk::raii::ImageView> mCubeViews;

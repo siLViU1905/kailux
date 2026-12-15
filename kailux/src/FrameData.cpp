@@ -138,7 +138,7 @@ namespace kailux
         const auto shadowDescInfo{frame.MakeShadowDescriptorSetInfo()};
         frame.CreateShadowDescriptorSet(context, shadowPass.GetDescriptorLayout(), shadowPass.GetDescriptorPool(),
                                         shadowDescInfo);
-        frame.SeedPointShadowDescriptors(context, pointShadowMap);
+        frame.RebindShadowMaps(context, directionalShadowMap, pointShadowMap);
         return frame;
     }
 
@@ -690,10 +690,19 @@ namespace kailux
             );
     }
 
-    void FrameData::SeedPointShadowDescriptors(const Context &context, const ShadowMap& pointShadowMap)
+    void FrameData::RebindShadowMaps(const Context &context, const ShadowMap &directionalShadowMap,
+                                     const ShadowMap &pointShadowMap)
     {
         std::vector<DescriptorSetUpdateInfo> writes;
-        writes.reserve(pointShadowMap.GetCubeCount());
+        writes.reserve(1 + pointShadowMap.GetCubeCount());
+        writes.emplace_back(
+            MainPass::kMeshDirectionalShadowBinding,
+            0u,
+            DescriptorSetImageInfo{
+                directionalShadowMap.GetSampler(), directionalShadowMap.GetArrayView(),
+                vk::ImageLayout::eShaderReadOnlyOptimal, 1
+            }
+        );
 
         for (uint32_t slot{}; slot < pointShadowMap.GetCubeCount(); ++slot)
             writes.emplace_back(

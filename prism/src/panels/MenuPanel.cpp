@@ -1,6 +1,8 @@
 #include "MenuPanel.h"
 
 #include <fstream>
+#include <span>
+#include <string>
 #include <glm/gtc/type_ptr.hpp>
 #include "EditorTheme.h"
 #include "components/entt/SceneSettings.h"
@@ -75,6 +77,7 @@ namespace kailux
                     if (ImGui::Combo("Shadows", &shadowMode, "Disabled\0Directional Only\0Point Only\0All\0"))
                         graphics.shadowMode = static_cast<ShadowMode>(shadowMode);
 
+                    render_shadow_quality(graphics.shadowQuality);
                     render_fog_settings(graphics.fog);
                     render_lod_settings("Scene LOD", graphics.sceneLod);
                     render_lod_settings("Simulation LOD", graphics.simulationLod);
@@ -120,6 +123,46 @@ namespace kailux
             if (mShowDevicesInfo)
                 RenderDeviceInfo();
         }
+    }
+
+    void MenuPanel::render_shadow_quality(ShadowQualitySettings &quality)
+    {
+        if (!ImGui::BeginMenu("Shadow Quality"))
+            return;
+
+        static constexpr std::array kNames{"Low", "Medium", "High", "Ultra"};
+        static_assert(kNames.size() == kShadowQualityPresets.size());
+        const auto preset{std::ranges::find(kShadowQualityPresets, quality)};
+        const char *preview{preset == kShadowQualityPresets.end()
+                                ? "Custom"
+                                : kNames[preset - kShadowQualityPresets.begin()]};
+        if (ImGui::BeginCombo("Preset", preview))
+        {
+            for (size_t i{}; i < kNames.size(); ++i)
+                if (ImGui::Selectable(kNames[i], quality == kShadowQualityPresets[i]))
+                    quality = kShadowQualityPresets[i];
+            ImGui::EndCombo();
+        }
+
+        ImGui::DragFloat("Distance", &quality.distance, 0.5f, ShadowQualitySettings::kMinDistance,
+                         ShadowQualitySettings::kMaxDistance, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+
+        const auto resolutionCombo = [](const char *label, uint32_t &value, std::span<const uint32_t> resolutions)
+        {
+            if (!ImGui::BeginCombo(label, std::to_string(value).c_str()))
+                return;
+            for (const auto resolution : resolutions)
+                if (ImGui::Selectable(std::to_string(resolution).c_str(), resolution == value))
+                    value = resolution;
+            ImGui::EndCombo();
+        };
+        resolutionCombo("Directional resolution", quality.directionalResolution, ShadowQualitySettings::kDirectionalResolutions);
+        resolutionCombo("Point resolution", quality.pointResolution, ShadowQualitySettings::kPointResolutions);
+
+        int radius{static_cast<int>(quality.filterRadius)};
+        if (ImGui::Combo("Filtering", &radius, "Single sample\0Standard PCF\0Wide PCF\0"))
+            quality.filterRadius = static_cast<uint32_t>(radius);
+        ImGui::EndMenu();
     }
 
     void MenuPanel::render_fog_settings(FogSettings &fog)

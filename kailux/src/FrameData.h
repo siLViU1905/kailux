@@ -54,6 +54,8 @@ namespace kailux
         void Reset(const Context& context) const;
 
         void RebindSceneViewTextures(const Context &context, const RenderTarget &target);
+        void RebindShadowMaps(const Context &context, const ShadowMap &directionalShadowMap,
+                              const ShadowMap &pointShadowMap);
 
         vk::CommandBuffer GetCommandBuffer() const;
         vk::CommandBuffer GetImGuiCommandBuffer() const;
@@ -136,8 +138,6 @@ namespace kailux
         void CreateCullerBuffers(const Context &context);
         void CreateDirectionalShadowBuffer(const Context &context);
         void CreatePointShadowBuffer(const Context &context);
-
-        void SeedPointShadowDescriptors(const Context &context, const ShadowMap& pointShadowMap);
 
         // camera buffer + mesh data buffer +
         // materials buffer + scene buffer +
