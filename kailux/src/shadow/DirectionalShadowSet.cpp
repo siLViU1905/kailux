@@ -9,6 +9,9 @@ namespace kailux
         mData = {};
         mData.params.x = 0.f;
 
+        if (!scene.GetGraphicsSettings().HasDirectionalShadows())
+            return;
+
         const auto &registry{scene.GetEntityRegistry()};
         const auto sun{scene.GetSun()};
 

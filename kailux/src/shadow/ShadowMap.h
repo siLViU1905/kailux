@@ -4,6 +4,8 @@
 
 namespace kailux
 {
+    class CommandRecorder;
+
     class ShadowMap
     {
     public:
@@ -29,6 +31,9 @@ namespace kailux
         uint32_t      GetLayerCount() const;
         vk::Extent2D  GetExtent() const;
 
+        void TransitionForRendering(const CommandRecorder &recorder);
+        void TransitionForSampling(const CommandRecorder &recorder);
+
     private:
         void CreateImage(const Context &context, uint32_t resolution, uint32_t layerCount, vk::Format format, bool createCube);
         void CreateViews(const Context &context, uint32_t layerCount, vk::Format format, bool createCube);
@@ -43,5 +48,6 @@ namespace kailux
 
         uint32_t mResolution{};
         uint32_t mLayerCount{};
+        vk::ImageLayout mLayout{vk::ImageLayout::eUndefined};
     };
 }

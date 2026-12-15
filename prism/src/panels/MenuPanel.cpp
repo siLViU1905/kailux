@@ -71,6 +71,10 @@ namespace kailux
                 {
                     auto &graphics{scene.GetGraphicsSettings()};
                     ImGui::ColorEdit3("Outline color", glm::value_ptr(graphics.outlineColor));
+                    int shadowMode{static_cast<int>(graphics.shadowMode)};
+                    if (ImGui::Combo("Shadows", &shadowMode, "Disabled\0Directional Only\0Point Only\0All\0"))
+                        graphics.shadowMode = static_cast<ShadowMode>(shadowMode);
+
                     render_lod_settings("Scene LOD", graphics.sceneLod);
                     render_lod_settings("Simulation LOD", graphics.simulationLod);
                     ImGui::Separator();

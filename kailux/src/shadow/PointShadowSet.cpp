@@ -8,6 +8,14 @@ namespace kailux
 {
     void PointShadowSet::Update(const Scene &scene, entt::entity camera)
     {
+        if (!scene.GetGraphicsSettings().HasPointShadows() || camera == entt::null)
+        {
+            // Forget cached lights so re-enabling shadows redraws every occupied cube.
+            mSlots = {};
+            mData = {};
+            return;
+        }
+
         const auto selected{Select(scene, camera)};
         const auto previous{mSlots};
 

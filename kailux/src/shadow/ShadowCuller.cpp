@@ -34,7 +34,7 @@ namespace kailux
         for (uint32_t viewIndex{}; viewIndex < details::kMaxCameraViews; ++viewIndex)
         {
             const auto &shadowSet{pointSets[viewIndex]};
-            for (uint32_t slot{}; slot < details::kMaxPointShadows; ++slot)
+            for (uint32_t slot{}; slot < shadowSet.GetActiveCount(); ++slot)
             {
                 if (!shadowSet.NeedsRedraw(slot))
                     continue;

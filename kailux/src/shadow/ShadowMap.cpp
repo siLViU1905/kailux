@@ -1,6 +1,7 @@
 #include "ShadowMap.h"
 
 #include "../Log.h"
+#include "command/CommandRecorder.h"
 
 namespace kailux
 {
@@ -13,7 +14,8 @@ namespace kailux
                                                        mCubeViews(std::move(other.mCubeViews)),
                                                        mSampler(std::move(other.mSampler)),
                                                        mResolution(other.mResolution),
-                                                       mLayerCount(other.mLayerCount)
+                                                       mLayerCount(other.mLayerCount),
+                                                       mLayout(other.mLayout)
     {
     }
 
@@ -29,6 +31,7 @@ namespace kailux
             mSampler = std::move(other.mSampler);
             mResolution = other.mResolution;
             mLayerCount = other.mLayerCount;
+            mLayout = other.mLayout;
         }
         return *this;
     }
@@ -96,6 +99,40 @@ namespace kailux
     vk::Extent2D ShadowMap::GetExtent() const
     {
         return {mResolution, mResolution};
+    }
+
+    void ShadowMap::TransitionForRendering(const CommandRecorder &recorder)
+    {
+        if (mLayout == vk::ImageLayout::eDepthAttachmentOptimal)
+            return;
+
+        // Preserve cached point light faces when only some cubes need updating.
+        recorder.ApplyImageBarrier({
+            GetImage(), mLayout, vk::ImageLayout::eDepthAttachmentOptimal,
+            vk::PipelineStageFlagBits2::eFragmentShader,
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+            vk::AccessFlagBits2::eShaderRead,
+            vk::AccessFlagBits2::eDepthStencilAttachmentRead | vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            vk::ImageAspectFlagBits::eDepth, mLayerCount
+        });
+        mLayout = vk::ImageLayout::eDepthAttachmentOptimal;
+    }
+
+    void ShadowMap::TransitionForSampling(const CommandRecorder &recorder)
+    {
+        if (mLayout == vk::ImageLayout::eShaderReadOnlyOptimal)
+            return;
+
+        // Descriptors need a readable layout even when shadows start disabled.
+        recorder.ApplyImageBarrier({
+            GetImage(), mLayout, vk::ImageLayout::eShaderReadOnlyOptimal,
+            vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
+            vk::PipelineStageFlagBits2::eFragmentShader,
+            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+            vk::AccessFlagBits2::eShaderRead,
+            vk::ImageAspectFlagBits::eDepth, mLayerCount
+        });
+        mLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
     }
 
     void ShadowMap::CreateImage(const Context &context, uint32_t resolution, uint32_t layerCount, vk::Format format, bool createCube)

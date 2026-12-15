@@ -58,10 +58,18 @@ namespace kailux
         lod.errorThreshold = std::clamp(js.value("errorThreshold", lod.errorThreshold), 0.f, LodSettings::kMaxError);
     }
 
+    NLOHMANN_JSON_SERIALIZE_ENUM(ShadowMode, {
+        {ShadowMode::All, "all"},
+        {ShadowMode::Disabled, "disabled"},
+        {ShadowMode::DirectionalOnly, "directionalOnly"},
+        {ShadowMode::PointOnly, "pointOnly"}
+    })
+
     inline void to_json(nlohmann::json &js, const GraphicsSettings &graphics)
     {
         js = {
             {"outlineColor", graphics.outlineColor},
+            {"shadowMode", graphics.shadowMode},
             {"sceneLod", graphics.sceneLod},
             {"simulationLod", graphics.simulationLod}
         };
@@ -70,6 +78,7 @@ namespace kailux
     inline void from_json(const nlohmann::json &js, GraphicsSettings &graphics)
     {
         graphics.outlineColor = glm::clamp(js.value("outlineColor", graphics.outlineColor), 0.f, 1.f);
+        graphics.shadowMode = js.value("shadowMode", graphics.shadowMode);
         if (js.contains("sceneLod"))
             js.at("sceneLod").get_to(graphics.sceneLod);
         if (js.contains("simulationLod"))
