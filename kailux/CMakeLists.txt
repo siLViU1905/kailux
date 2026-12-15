@@ -146,6 +146,7 @@ target_link_libraries(kailux PUBLIC
         meshoptimizer::meshoptimizer
         OpenAL::OpenAL
         dr_libs::dr_libs
+        libuv::uv_a
 )
 
 target_precompile_headers(kailux PUBLIC
