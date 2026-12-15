@@ -1,5 +1,6 @@
 from conan import ConanFile
-from conan.tools.files import copy, replace_in_file
+from conan.errors import ConanException
+from conan.tools.files import copy, load, replace_in_file
 import os
 
 
@@ -25,7 +26,9 @@ class ImGuiBackendsConan(ConanFile):
 
         copy(self, "*imgui_stdlib*", os.path.join(imgui, "res", "misc", "cpp"), misc_dst)
 
-        self._patch_vulkan_semaphores(os.path.join(bindings_dst, "imgui_impl_vulkan.cpp"))
+        vulkan_backend = os.path.join(bindings_dst, "imgui_impl_vulkan.cpp")
+        self._patch_vulkan_semaphores(vulkan_backend)
+        self._patch_vulkan_viewport_layouts(vulkan_backend)
 
     def _patch_vulkan_semaphores(self, path):
         replace_in_file(self, path,
@@ -35,6 +38,25 @@ class ImGuiBackendsConan(ConanFile):
                         "info.pWaitSemaphores = &fsd->RenderCompleteSemaphore;",
                         "info.pWaitSemaphores = &wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;")
         self.output.info("Patched imgui_impl_vulkan.cpp: per-image RenderCompleteSemaphore")
+
+    def _patch_vulkan_viewport_layouts(self, path):
+        source = load(self, path)
+        setup = "ImGui_ImplVulkanH_CreateWindowCommandBuffers(physical_device, device, wd, queue_family, allocator);"
+        old_layout = "barrier.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;"
+        if source.count(setup) != 1 or source.count(old_layout) != 1:
+            raise ConanException("Unexpected ImGui Vulkan viewport implementation")
+
+        start = source.index(setup) + len(setup)
+        end = source.find("\n}", start)
+        initialization = source[start:end].rstrip()
+        if (end == -1 or "barrier.image = wd->Frames[i].Backbuffer;" not in initialization
+                or "vkQueueSubmit(queue, 1, &submit_info, fence)" not in initialization
+                or not initialization.endswith("queue = VK_NULL_HANDLE;")):
+            raise ConanException("Unexpected ImGui Vulkan swapchain initialization")
+
+        replace_in_file(self, path, initialization, "")
+        replace_in_file(self, path, old_layout, "barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;")
+        self.output.info("Patched imgui_impl_vulkan.cpp: transition only the acquired viewport image")
 
     def package_info(self):
         self.cpp_info.includedirs = []
