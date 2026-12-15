@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 #include "SceneDocument.h"
@@ -38,6 +39,41 @@ namespace kailux
             else
                 value.reset();
         }
+    }
+
+    inline void to_json(nlohmann::json &js, const LodSettings &lod)
+    {
+        js = {
+            {"maxLod", lod.maxLod},
+            {"limitError", lod.limitError},
+            {"errorThreshold", lod.errorThreshold}
+        };
+    }
+
+    inline void from_json(const nlohmann::json &js, LodSettings &lod)
+    {
+        const double maxLod{js.value("maxLod", static_cast<double>(lod.maxLod))};
+        lod.maxLod = static_cast<uint32_t>(std::clamp(maxLod, 0.0, static_cast<double>(LodSettings::kMaxLod)));
+        lod.limitError = js.value("limitError", lod.limitError);
+        lod.errorThreshold = std::clamp(js.value("errorThreshold", lod.errorThreshold), 0.f, LodSettings::kMaxError);
+    }
+
+    inline void to_json(nlohmann::json &js, const GraphicsSettings &graphics)
+    {
+        js = {
+            {"outlineColor", graphics.outlineColor},
+            {"sceneLod", graphics.sceneLod},
+            {"simulationLod", graphics.simulationLod}
+        };
+    }
+
+    inline void from_json(const nlohmann::json &js, GraphicsSettings &graphics)
+    {
+        graphics.outlineColor = glm::clamp(js.value("outlineColor", graphics.outlineColor), 0.f, 1.f);
+        if (js.contains("sceneLod"))
+            js.at("sceneLod").get_to(graphics.sceneLod);
+        if (js.contains("simulationLod"))
+            js.at("simulationLod").get_to(graphics.simulationLod);
     }
 
     inline void to_json(nlohmann::json &js, const CameraComponent &component)
@@ -191,6 +227,7 @@ namespace kailux
             {"version_major", document.version.major},
             {"version_minor", document.version.minor},
             {"meta", document.meta},
+            {"graphics", document.graphics},
             {"sun", document.sun},
             {"main_camera", document.mainCamera},
             {"entities", document.entities}
@@ -203,6 +240,7 @@ namespace kailux
         document.version.major = js.value("version_major", 0u);
         document.version.minor = js.value("version_minor", 0u);
         document.meta          = js.value("meta", SceneMeta{});
+        document.graphics      = js.value("graphics", GraphicsSettings{});
         document.sun           = js.value("sun", SunData{});
         document.mainCamera    = js.value("main_camera", kNoEntity);
 

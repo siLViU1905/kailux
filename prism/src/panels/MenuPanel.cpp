@@ -67,28 +67,15 @@ namespace kailux
 
             if (ImGui::BeginMenu("Scene"))
             {
-                auto &settings{scene.GetEntityRegistry().get<SceneSettings>(scene.GetSettingsEntity())};
-                if (ImGui::BeginMenu("Outline"))
+                if (ImGui::BeginMenu("Graphics"))
                 {
-                    ImGui::ColorEdit3("Color", glm::value_ptr(settings.outlineColor));
-                    ImGui::EndMenu();
-                }
-                if (ImGui::BeginMenu("Geometry"))
-                {
-                    int sceneLod{static_cast<int>(settings.sceneMaxLod)};
-                    int simulationLod{static_cast<int>(settings.simulationMaxLod)};
-                    ImGui::SliderInt("Scene max lod", &sceneLod, 0, details::kMaxGeometryLods - 1);
-                    ImGui::SliderInt("Simulation max lod", &simulationLod, 0, details::kMaxGeometryLods - 1);
-                    settings.sceneMaxLod = sceneLod;
-                    settings.simulationMaxLod = simulationLod;
-
-                    float sceneLodError{settings.sceneLodErrorThreshold};
-                    float simulationLodError{settings.simulationLodErrorThreshold};
-                    ImGui::SliderFloat("Scene lod error", &sceneLodError, 0.f, 10.f);
-                    ImGui::SliderFloat("Simulation lod error", &simulationLodError, 0.f, 10.f);
-                    settings.sceneLodErrorThreshold = sceneLodError;
-                    settings.simulationLodErrorThreshold = simulationLodError;
-
+                    auto &graphics{scene.GetGraphicsSettings()};
+                    ImGui::ColorEdit3("Outline color", glm::value_ptr(graphics.outlineColor));
+                    render_lod_settings("Scene LOD", graphics.sceneLod);
+                    render_lod_settings("Simulation LOD", graphics.simulationLod);
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Reset graphics to defaults"))
+                        graphics = GraphicsSettings{};
                     ImGui::EndMenu();
                 }
                 ImGui::EndMenu();
@@ -128,6 +115,23 @@ namespace kailux
             if (mShowDevicesInfo)
                 RenderDeviceInfo();
         }
+    }
+
+    void MenuPanel::render_lod_settings(const char *label, LodSettings &lod)
+    {
+        if (!ImGui::BeginMenu(label))
+            return;
+
+        int maxLod{static_cast<int>(lod.maxLod)};
+        if (ImGui::SliderInt("Max LOD", &maxLod, 0, LodSettings::kMaxLod, "%d", ImGuiSliderFlags_AlwaysClamp))
+            lod.maxLod = static_cast<uint32_t>(maxLod);
+
+        ImGui::Checkbox("Limit pixel error", &lod.limitError);
+        ImGui::BeginDisabled(!lod.limitError);
+        ImGui::SliderFloat("Pixel error", &lod.errorThreshold, 0.f, LodSettings::kMaxError,
+                           "%.2f px", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::EndDisabled();
+        ImGui::EndMenu();
     }
 
     void MenuPanel::SetOnSceneOpen(OnSceneOpen &&callback)

@@ -33,6 +33,7 @@ namespace kailux
         void RenderProfilerWindow();
         void RenderDeviceInfo();
 
+        static void render_lod_settings(const char *label, LodSettings &lod);
         static void text_centered(std::string_view text);
 
         bool        mShowProfiler;

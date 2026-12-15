@@ -264,6 +264,16 @@ namespace kailux
         return mSun;
     }
 
+    GraphicsSettings &Scene::GetGraphicsSettings()
+    {
+        return mEntityRegistry.get<SceneSettings>(mSettingsEntity).graphics;
+    }
+
+    const GraphicsSettings &Scene::GetGraphicsSettings() const
+    {
+        return mEntityRegistry.get<SceneSettings>(mSettingsEntity).graphics;
+    }
+
     entt::entity Scene::GetSettingsEntity() const
     {
         return mSettingsEntity;

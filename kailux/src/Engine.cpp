@@ -21,7 +21,6 @@
 #include "components/entt/PendingUploadComponent.h"
 #include "components/entt/PhysicsComponent.h"
 #include "components/entt/PhysicsControlComponent.h"
-#include "components/entt/SceneSettings.h"
 #include "components/entt/TagComponent.h"
 #include "components/entt/WorldTransform.h"
 #include "components/gpu/CameraData.h"
@@ -1311,7 +1310,8 @@ namespace kailux
         };
         const glm::vec4 cameraPosition{glm::vec3(cameraData.positionAndExposure), projFactor};
 
-        const auto& settings{scene.GetEntityRegistry().get<SceneSettings>(scene.GetSettingsEntity())};
+        const auto& graphics{scene.GetGraphicsSettings()};
+        const auto& lod{preset == CullingPreset::SceneView ? graphics.sceneLod : graphics.simulationLod};
 
         mComputeCuller.Push<compute_pass_push_constants::CullParams>(
             cmd,
@@ -1320,12 +1320,8 @@ namespace kailux
                 cameraPosition,
                 {
                     static_cast<float>(totalObjects),
-                    preset == CullingPreset::SceneView
-                        ? settings.sceneMaxLod
-                        : settings.simulationMaxLod,
-                    preset == CullingPreset::SceneView
-                        ? settings.sceneLodErrorThreshold
-                        : settings.simulationLodErrorThreshold,
+                    static_cast<float>(lod.maxLod),
+                    lod.GetErrorThreshold(),
                     0.f
                 }
             }
@@ -1935,7 +1931,7 @@ namespace kailux
         const auto cmd = recorder.GetCommandBuffer();
         mOutlinePass.Bind(cmd);
         frame.GetOutlineDescriptorSet().Bind(mOutlinePass.GetPipeline(), cmd);
-        mOutlineInfo.color = {scene.GetEntityRegistry().get<SceneSettings>(scene.GetSettingsEntity()).outlineColor, 0.f};
+        mOutlineInfo.color = {scene.GetGraphicsSettings().outlineColor, 0.f};
         mOutlinePass.Push(cmd, mOutlineInfo);
         cmd.draw(3, 1, 0, 0);
         KAILUX_PROFILE_GPU_DRAWS(GpuSection::Outline, 1);
