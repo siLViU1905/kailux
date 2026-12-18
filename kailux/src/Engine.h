@@ -32,6 +32,7 @@
 #include "gizmo/GizmoRegistry.h"
 #include "passes/GizmoPass.h"
 #include "particles/ParticleSystem.h"
+#include "rendering/FrameDataUpdater.h"
 #include "rendering/ShadowRenderer.h"
 #include "rendering/ViewManager.h"
 #include "scripting/ScriptSystem.h"
@@ -214,18 +215,6 @@ namespace kailux
         void                                        RenderScenePass(const FrameData &frame, CommandRecorder &recorder, const RenderTarget &sceneView);
         void                                        RecordImGuiPass(Scene &scene, const FrameData& frame, CommandRecorder &recorder, uint32_t imageIndex);
 
-        static CameraData build_camera_data(const Scene &scene, entt::entity entity, glm::ivec2 extent);
-
-        void UpdateFrameBuffers(const Scene &scene, FrameData& frame, const RenderTarget &sceneView, const CommandRecorder& recorder);
-        void UpdateCameraBuffer(const Scene &scene, FrameData& frame, const RenderTarget &sceneView) const;
-        void UpdateMeshBuffers(const Scene &scene, FrameData& frame) const;
-
-        void UpdateMaterialBuffer(FrameData& frame) const;
-
-        void UpdateSceneBuffer(const Scene &scene, FrameData& frame) const;
-
-        void ReadOutputBuffers(const FrameData& frame);
-
         void RecreateSwapchainResources(const Window& window);
 
         void ExecuteCulling(
@@ -277,10 +266,10 @@ namespace kailux
         GizmoPass                                  mGizmoPass;
         OutlinePass                                mOutlinePass;
         ComputePicker                              mComputePicker;
-        uint32_t                                   mPickedEntity;
         ComputeCuller                              mComputeCuller;
         ComputeCompactor                           mComputeCompactor;
         ShadowRenderer                             mShadowRenderer;
+        FrameDataUpdater                           mFrameDataUpdater;
         ParticleSystem                             mParticleSystem;
 
         OnLog                                      mOnInfoLog;

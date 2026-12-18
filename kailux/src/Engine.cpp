@@ -14,9 +14,8 @@
 #include "Log.h"
 #include "command/OneTimeCommand.h"
 #include "components/entt/CachedPhysicsData.h"
-#include "components/entt/CameraComponent.h"
+#include "Camera.h"
 #include "components/entt/HierarchyComponent.h"
-#include "components/entt/MaterialComponent.h"
 #include "components/entt/MeshComponent.h"
 #include "components/entt/NativeScriptComponent.h"
 #include "components/entt/PendingUploadComponent.h"
@@ -25,8 +24,6 @@
 #include "components/entt/TagComponent.h"
 #include "components/entt/WorldTransform.h"
 #include "components/gpu/CameraData.h"
-#include "components/gpu/MeshData.h"
-#include "utilities/Bounds.h"
 #include "texture/TextureAllocator.h"
 #include "profiling/Profiling.h"
 #include "rendering/RenderTransitions.h"
@@ -40,8 +37,8 @@ namespace kailux
                        mCurrentFrame(0),
                        mViewManager(mContext, mSwapchain, mFrames),
                        mOutlineInfo(),
-                       mPickedEntity(~0u),
                        mShadowRenderer(mContext, mSwapchain, mMeshRegistry, mFrames),
+                       mFrameDataUpdater(mMeshRegistry, mTextureRegistry, mShadowRenderer),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -120,7 +117,7 @@ namespace kailux
     CameraData Engine::GetCameraData(Scene& scene) const
     {
         const auto &sceneView{mViewManager.GetSceneView(mCurrentFrame)};
-        return build_camera_data(scene, scene.GetSceneCamera(), sceneView.GetExtent());
+        return camera::build_camera_data(scene, scene.GetSceneCamera(), sceneView.GetExtent());
     }
 
     void Engine::SetSceneViewExtent(glm::ivec2 extent)
@@ -623,7 +620,7 @@ namespace kailux
         auto &frame{mFrames[mCurrentFrame]};
         frame.Reset(mContext);
         if (IsEditor())
-            ReadOutputBuffers(frame);
+            mFrameDataUpdater.ReadOutputBuffers(frame);
 
         const auto acquired{mSwapchain.Acquire()};
         if (!acquired)
@@ -652,7 +649,7 @@ namespace kailux
                 mViewManager.GetSimulationView(mCurrentFrame).GetExtent()
             );
 
-            UpdateFrameBuffers(scene, frame, sceneView, recorder);
+            mFrameDataUpdater.Update(scene, frame, sceneView, mViewManager.GetSimulationView(mCurrentFrame), recorder);
             if (IsEditor())
                 ExecuteCulling(
                     scene,
@@ -776,7 +773,7 @@ namespace kailux
 
     uint32_t Engine::GetPickedEntity() const
     {
-        return mPickedEntity;
+        return mFrameDataUpdater.GetPickedEntity();
     }
 
     void Engine::UpdateBodyType(BodyHandle handle, PhysicsBodyType type)
@@ -982,7 +979,7 @@ namespace kailux
         mComputeCuller.Bind(cmd);
         frame.GetCullerDescriptorSet().Bind(mComputeCuller.GetPipeline(), cmd);
 
-        const auto cameraData{build_camera_data(scene, camera, {extent.width, extent.height})};
+        const auto cameraData{camera::build_camera_data(scene, camera, {extent.width, extent.height})};
 
         const auto planes{camera::get_frustum_planes(cameraData.projection, cameraData.view)};
 
@@ -1451,19 +1448,6 @@ namespace kailux
         recorder.EndRendering();
     }
 
-    CameraData Engine::build_camera_data(const Scene &scene, entt::entity entity, glm::ivec2 extent)
-    {
-        const auto& camera{scene.GetEntityRegistry().get<CameraComponent>(entity)};
-        return {
-            camera::get_projection(camera, extent.x, extent.y),
-            camera::get_view(camera),
-            {
-                camera.position,
-                camera.exposure
-            }
-        };
-    }
-
     void Engine::Update(Scene &scene, float deltaTime)
     {
         KAILUX_PROFILE_CPU_FRAME();
@@ -1507,128 +1491,6 @@ namespace kailux
             deltaTime,
             mPhysicsSystem.GetSimulationState() == SimulationState::Running
         );
-    }
-
-    void Engine::UpdateFrameBuffers(const Scene &scene, FrameData &frame, const RenderTarget &sceneView, const CommandRecorder &recorder)
-    {
-        UpdateCameraBuffer(scene, frame, sceneView);
-        UpdateMeshBuffers(scene, frame);
-        UpdateMaterialBuffer(frame);
-        UpdateSceneBuffer(scene, frame);
-
-        recorder.BufferMemoryBarriers(frame.GetBufferMemoryBarriers());
-    }
-
-    void Engine::UpdateCameraBuffer(const Scene &scene, FrameData &frame, const RenderTarget &sceneView) const
-    {
-        const auto sceneExtent{sceneView.GetExtent()};
-        const auto& simulationView{mViewManager.GetSimulationView(mCurrentFrame)};
-
-        const auto simulationExtent{
-            (simulationView.GetExtent().x > 0 && simulationView.GetExtent().y > 0)
-                ? simulationView.GetExtent()
-                : sceneExtent
-        };
-
-        std::array<CameraData, details::kMaxCameras + details::kMaxCameraViews> cameras{};
-        cameras[details::kSceneViewCameraIndex] =
-            build_camera_data(scene, scene.GetSceneCamera(), sceneExtent);
-
-        if (const auto primary{scene.GetPrimaryCamera()}; primary != entt::null)
-            cameras[details::kSimulationViewCameraIndex] =
-                build_camera_data(scene, primary, simulationExtent);
-
-        frame.GetCameraBuffer().Upload(cameras.data(), sizeof(CameraData) * cameras.size());
-    }
-
-    void Engine::UpdateMeshBuffers(const Scene &scene, FrameData &frame) const
-    {
-        const auto meshData{frame.GetModelBuffer().Mapped<MeshData>()};
-        auto& uploadState{frame.GetMeshUploadState()};
-
-        auto& batches{uploadState.batches};
-        batches.Begin();
-
-        auto shadowCuller{mShadowRenderer.CreateCuller(frame)};
-
-        const auto view{
-            scene.GetEntityRegistry().view<
-                WorldTransform,
-                MeshMaterialData,
-                MeshComponent,
-                MaterialComponent>
-            (entt::exclude<PendingUploadComponent>)
-        };
-
-        uint32_t objectIndex{};
-        for (const auto entity: view)
-        {
-            if (objectIndex >= meshData.size())
-                break;
-
-            const auto &world{view.get<WorldTransform>(entity)};
-            const auto &mesh{view.get<MeshComponent>(entity)};
-            auto material{view.get<MeshMaterialData>(entity)};
-            material.materialIdx = view.get<MaterialComponent>(entity).handle.index;
-
-            const auto lodInfo{mMeshRegistry.GetLodInfo(mesh.handle)};
-            const glm::vec4 errors{
-                lodInfo.errors[0],
-                lodInfo.errors[1],
-                lodInfo.errors[2],
-                lodInfo.errors[3]
-            };
-
-            meshData[objectIndex] = {
-                world.model,
-                mesh.boundingSphere,
-                errors,
-                material,
-                static_cast<uint32_t>(entity),
-                lodInfo.count,
-                batches.Add(mesh.handle)
-            };
-
-            if (!shadowCuller.Empty())
-                shadowCuller.Submit(
-                    objectIndex,
-                    bounds::world_sphere(world.model, mesh.boundingSphere),
-                    mesh.handle,
-                    lodInfo.count
-                );
-
-            ++objectIndex;
-        }
-        uploadState.objectCount = objectIndex;
-
-        if (batches.End(mMeshRegistry.GetGeneration()))
-            batches.WriteCommands(
-                frame.GetCullerInputCommandsBuffer().Mapped<vk::DrawIndexedIndirectCommand>(),
-                mMeshRegistry
-            );
-    }
-
-    void Engine::UpdateMaterialBuffer(FrameData &frame) const
-    {
-        auto &uploadState{frame.GetMeshUploadState()};
-        if (uploadState.materialGeneration == mTextureRegistry.GetMaterialGeneration())
-            return;
-
-        const auto materials = mTextureRegistry.ViewMaterials();
-        frame.GetMaterialBuffer().Upload(materials);
-        uploadState.materialGeneration = mTextureRegistry.GetMaterialGeneration();
-    }
-
-    void Engine::UpdateSceneBuffer(const Scene &scene, FrameData &frame) const
-    {
-        auto data = scene.GetData();
-        mShadowRenderer.WriteSceneData(data);
-        frame.GetSceneBuffer().Upload(&data, sizeof(SceneData));
-    }
-
-    void Engine::ReadOutputBuffers(const FrameData &frame)
-    {
-        mPickedEntity = frame.GetPickerBuffer().Read<uint32_t>();
     }
 
     void Engine::RecreateSwapchainResources(const Window &window)
