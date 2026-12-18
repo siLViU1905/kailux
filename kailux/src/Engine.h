@@ -80,13 +80,6 @@ namespace kailux
         void Update(Scene &scene, float deltaTime);
         void Render(Scene &scene, const Window &window);
 
-        static std::optional<std::filesystem::path> get_supported_mesh_type(const std::filesystem::path &directory);
-
-        static bool is_mesh_type_supported(const std::filesystem::path &path);
-        static bool is_image_type_supported(const std::filesystem::path &path);
-
-        static std::string get_extension(const std::filesystem::path &path);
-
         void AttachScene(Scene &scene, std::span<const MeshRequest> meshRequests);
         void DetachScene(Scene &scene);
 

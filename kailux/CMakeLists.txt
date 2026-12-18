@@ -54,6 +54,7 @@ add_library(kailux STATIC
         src/physics/PhysicsRegistry.cpp
         src/TransferManager.cpp
         src/AssetPipeline.cpp
+        src/assets/AssetUtils.cpp
         src/physics/PhysicsSystem.cpp
         src/passes/GizmoPass.cpp
         src/gizmo/GizmoGeometry.cpp

@@ -8,6 +8,7 @@
 #include "Clock.h"
 #include "EngineSpecification.h"
 #include "FileDialog.h"
+#include "assets/AssetUtils.h"
 #include "mesh/MeshGeometry.h"
 #include "command/CommandRecorder.h"
 #include "Log.h"
@@ -310,10 +311,10 @@ namespace kailux
         std::optional<std::string> pathStr;
         if (std::filesystem::is_directory(path))
         {
-            if (const auto supported{get_supported_mesh_type(path)})
+            if (const auto supported{asset_utils::get_supported_mesh_type(path)})
                 pathStr = supported->generic_string();
         }
-        else if (is_mesh_type_supported(path))
+        else if (asset_utils::is_mesh_type_supported(path))
             pathStr = path.generic_string();
 
         if (!pathStr)
@@ -388,7 +389,7 @@ namespace kailux
     void Engine::SetMaterialTexture(Scene &scene, entt::entity entity, TextureType type,
                                     const std::filesystem::path &path)
     {
-        if (!path.empty() && !is_image_type_supported(path))
+        if (!path.empty() && !asset_utils::is_image_type_supported(path))
         {
             mOnWarningLog(std::format("'{}' is not a supported texture (png, jpg, jpeg)", path.generic_string()));
             return;
@@ -1002,56 +1003,6 @@ namespace kailux
         mCurrentFrame = (mCurrentFrame + 1) % details::kFramesInFlight;
     }
 
-    std::optional<std::filesystem::path> Engine::get_supported_mesh_type(const std::filesystem::path &directory)
-    {
-        for (const auto& entry : std::filesystem::recursive_directory_iterator{directory})
-            if (entry.is_regular_file() && is_mesh_type_supported(entry.path()))
-                return entry.path();
-
-        return std::nullopt;
-    }
-
-    bool Engine::is_mesh_type_supported(const std::filesystem::path &path)
-    {
-        using namespace std::string_view_literals;
-        static constexpr std::array supported =
-        {
-            "fbx"sv,
-            "gltf"sv,
-            "obj"sv
-        };
-
-        return std::ranges::contains(supported, get_extension(path));
-    }
-
-    bool Engine::is_image_type_supported(const std::filesystem::path &path)
-    {
-        using namespace std::string_view_literals;
-        static constexpr std::array supported =
-        {
-            "jpeg"sv,
-            "jpg"sv,
-            "png"sv
-        };
-
-        return std::ranges::contains(supported, get_extension(path));
-    }
-
-    std::string Engine::get_extension(const std::filesystem::path &path)
-    {
-        auto extension{path.extension().string()};
-        if (!extension.empty())
-            extension.erase(0, 1);
-
-        std::ranges::transform(extension, extension.begin(),
-                               [](unsigned char c)
-                               {
-                                   return static_cast<char>(std::tolower(c));
-                               });
-
-        return extension;
-    }
-
     void Engine::AttachScene(Scene &scene, std::span<const MeshRequest> meshRequests)
     {
         const bool startSimulation{std::exchange(mStartSimulationOnAttach, false)};
@@ -1250,7 +1201,7 @@ namespace kailux
     entt::entity Engine::SpawnMesh(Scene &scene, const std::filesystem::path &path, std::string_view name,
         const Transform &transform, std::optional<PhysicsCreationOptions> physics)
     {
-        if (!is_mesh_type_supported(path))
+        if (!asset_utils::is_mesh_type_supported(path))
         {
             mOnWarningLog(std::format("SpawnMesh: '{}' is not a supported mesh file", path.string()));
             return entt::null;
