@@ -77,6 +77,7 @@ add_library(kailux STATIC
         src/shadow/PointShadowSet.cpp
         src/shadow/ShadowCuller.cpp
         src/RenderTarget.cpp
+        src/rendering/RenderTransitions.cpp
         src/scripting/ScriptSystem.cpp
         src/scripting/ScriptContext.cpp
         src/scripting/Script.cpp

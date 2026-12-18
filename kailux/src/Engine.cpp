@@ -30,6 +30,7 @@
 #include "shadow/ShadowCuller.h"
 #include "texture/TextureAllocator.h"
 #include "profiling/Profiling.h"
+#include "rendering/RenderTransitions.h"
 
 namespace kailux
 {
@@ -1419,240 +1420,6 @@ namespace kailux
         };
     }
 
-    void Engine::TransitionForMainPass(const RenderTarget &sceneView, const CommandRecorder &recorder) const
-    {
-        recorder.ApplyImageBarrier({
-            sceneView.GetColorTexture().GetImage(),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eFragmentShader,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eShaderRead,
-            vk::AccessFlagBits2::eColorAttachmentWrite
-        });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetDepthTexture().GetImage(),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eTopOfPipe,
-            vk::PipelineStageFlagBits2::eEarlyFragmentTests,
-            vk::AccessFlagBits2::eNone,
-            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            vk::ImageAspectFlagBits::eDepth
-        });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetIdTexture().GetImage(),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eAllGraphics,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eNone,
-            vk::AccessFlagBits2::eColorAttachmentWrite
-        });
-
-
-        if (sceneView.IsMultisampled())
-            recorder.ApplyImageBarrier({
-                sceneView.GetResolvedIdTexture().GetImage(),
-                vk::ImageLayout::eUndefined,
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::PipelineStageFlagBits2::eAllGraphics,
-                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                vk::AccessFlagBits2::eNone,
-                vk::AccessFlagBits2::eColorAttachmentWrite
-            });
-    }
-
-    void Engine::TransitionForSimulationPass(const CommandRecorder &recorder) const
-    {
-        const auto& simulationView{GetCurrentSimulationView()};
-        recorder.ApplyImageBarrier({
-            simulationView.GetColorTexture().GetImage(),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eTopOfPipe,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eNone,
-            vk::AccessFlagBits2::eColorAttachmentWrite
-        });
-
-        recorder.ApplyImageBarrier({
-            simulationView.GetDepthTexture().GetImage(),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eTopOfPipe,
-            vk::PipelineStageFlagBits2::eEarlyFragmentTests,
-            vk::AccessFlagBits2::eNone,
-            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            vk::ImageAspectFlagBits::eDepth
-        });
-
-        if (simulationView.IsMultisampled())
-            recorder.ApplyImageBarrier({
-                simulationView.GetPresentedTexture().GetImage(),
-                vk::ImageLayout::eUndefined,
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::PipelineStageFlagBits2::eFragmentShader,
-                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                vk::AccessFlagBits2::eShaderRead,
-                vk::AccessFlagBits2::eColorAttachmentWrite
-            });
-    }
-
-    void Engine::TransitionForGizmoPass(const RenderTarget &sceneView, const CommandRecorder &recorder) const
-    {
-        recorder.ApplyImageBarrier({
-            sceneView.GetColorTexture().GetImage(),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite
-        });
-
-        if (sceneView.IsMultisampled())
-            recorder.ApplyImageBarrier({
-                sceneView.GetPresentedTexture().GetImage(),
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                vk::AccessFlagBits2::eColorAttachmentWrite,
-                vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite
-            });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetDepthTexture().GetImage(),
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eLateFragmentTests,
-            vk::PipelineStageFlagBits2::eEarlyFragmentTests,
-            vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            vk::AccessFlagBits2::eDepthStencilAttachmentRead | vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-            vk::ImageAspectFlagBits::eDepth
-        });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetIdTexture().GetImage(),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite
-        });
-    }
-
-    void Engine::TransitionForOutlinePass(const RenderTarget &sceneView, const CommandRecorder &recorder,
-                                          uint32_t imageIndex) const
-    {
-        recorder.ApplyImageBarrier({
-            mSwapchain.GetImage(imageIndex),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eColorAttachmentOptimal
-        });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetReadableIdTexture().GetImage(),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::eShaderReadOnlyOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eFragmentShader,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eShaderRead
-        });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetPresentedTexture().GetImage(),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite
-        });
-    }
-
-    void Engine::TransitionForPickerAndPostProcess(const FrameData& frame, const RenderTarget &sceneView, const CommandRecorder &recorder) const
-    {
-        recorder.ApplyImageBarrier({
-            sceneView.GetPresentedTexture().GetImage(),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::eShaderReadOnlyOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eFragmentShader,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eShaderRead
-        });
-
-        recorder.ApplyImageBarrier({
-            sceneView.GetReadableIdTexture().GetImage(),
-            vk::ImageLayout::eShaderReadOnlyOptimal,
-            vk::ImageLayout::eGeneral,
-            vk::PipelineStageFlagBits2::eFragmentShader,
-            vk::PipelineStageFlagBits2::eComputeShader,
-            vk::AccessFlagBits2::eShaderRead,
-            vk::AccessFlagBits2::eShaderRead
-        });
-    }
-
-    void Engine::TransitionForPresent(const CommandRecorder &recorder, uint32_t imageIndex) const
-    {
-        recorder.ApplyImageBarrier({
-            mSwapchain.GetImage(imageIndex),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::ePresentSrcKHR,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eBottomOfPipe,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eNone
-        });
-    }
-
-    void Engine::TransitionForBlit(const CommandRecorder &recorder,uint32_t imageIndex, bool hasSource) const
-    {
-        if (hasSource)
-            recorder.ApplyImageBarrier({
-                GetCurrentSimulationView().GetPresentedTexture().GetImage(),
-                vk::ImageLayout::eShaderReadOnlyOptimal,
-                vk::ImageLayout::eTransferSrcOptimal,
-                vk::PipelineStageFlagBits2::eFragmentShader,
-                vk::PipelineStageFlagBits2::eBlit,
-                vk::AccessFlagBits2::eNone,
-                vk::AccessFlagBits2::eTransferRead
-            });
-
-        recorder.ApplyImageBarrier({
-            mSwapchain.GetImage(imageIndex),
-            vk::ImageLayout::eUndefined,
-            vk::ImageLayout::eTransferDstOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eAllTransfer,
-            vk::AccessFlagBits2::eNone,
-            vk::AccessFlagBits2::eTransferWrite
-        });
-    }
-
-    void Engine::TransitionAfterBlit(const CommandRecorder &recorder, uint32_t imageIndex) const
-    {
-        const bool overlay{UsesImGui()};
-
-        recorder.ApplyImageBarrier({
-            mSwapchain.GetImage(imageIndex),
-            vk::ImageLayout::eTransferDstOptimal,
-            overlay ? vk::ImageLayout::eColorAttachmentOptimal : vk::ImageLayout::ePresentSrcKHR,
-            vk::PipelineStageFlagBits2::eAllTransfer,
-            overlay ? vk::PipelineStageFlagBits2::eColorAttachmentOutput : vk::PipelineStageFlagBits2::eBottomOfPipe,
-            vk::AccessFlagBits2::eTransferWrite,
-            overlay
-                ? vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite
-                : vk::AccessFlagBits2::eNone
-        });
-    }
-
     void Engine::RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const
     {
         const auto cmd = recorder.GetCommandBuffer();
@@ -1888,7 +1655,7 @@ namespace kailux
         recorder.BufferMemoryBarriers(frame.GetIndirectReadToWriteBarriers());
         ExecuteCulling(scene, frame, recorder, primaryCamera, extent, CullingPreset::SimulationView);
 
-        TransitionForSimulationPass(recorder);
+        render_transitions::for_simulation_pass(simulationView, recorder);
 
         const std::array attachments{
             ColorAttachmentInfo{
@@ -1942,7 +1709,7 @@ namespace kailux
                                     uint32_t imageIndex)
     {
         const auto sceneExtent{sceneView.GetVkExtent()};
-        TransitionForGizmoPass(sceneView, recorder);
+        render_transitions::for_gizmo_pass(sceneView, recorder);
         const std::array gizmoAttachments{
             ColorAttachmentInfo(
                 sceneView.GetColorTexture().GetImageView(),
@@ -1976,7 +1743,8 @@ namespace kailux
         RecordGizmos(scene, frame, recorder);
         recorder.EndRendering();
 
-        TransitionForOutlinePass(sceneView, recorder, imageIndex);
+        const auto swapchainImage{mSwapchain.GetImage(imageIndex)};
+        render_transitions::for_outline_pass(sceneView, recorder, swapchainImage);
         const std::array outlineAttachment{
             ColorAttachmentInfo(
                 sceneView.GetPresentedTexture().GetImageView(),
@@ -1998,7 +1766,7 @@ namespace kailux
         RecordOutline(scene, frame, recorder);
         recorder.EndRendering();
 
-        TransitionForPickerAndPostProcess(frame, sceneView, recorder);
+        render_transitions::for_picker_and_post_process(sceneView, recorder);
         RecordPicker(frame, recorder);
 
         const std::array pickerMemBarrier{frame.GetPickerBufferMemoryBarrier()};
@@ -2010,27 +1778,29 @@ namespace kailux
             RenderSimulationView(scene, frame, recorder);
 
         RecordImGuiPass(scene, frame, recorder, imageIndex);
-        TransitionForPresent(recorder, imageIndex);
+        render_transitions::for_present(recorder, swapchainImage);
     }
 
     void Engine::RecordRuntimePresent(Scene &scene, const FrameData &frame, CommandRecorder &recorder, uint32_t imageIndex)
     {
+        const auto& simulationView{GetCurrentSimulationView()};
         const bool hasView{
             scene.GetPrimaryCamera() != entt::null &&
-            GetCurrentSimulationView().GetExtent().x > 0 &&
-            GetCurrentSimulationView().GetExtent().y > 0
+            simulationView.GetExtent().x > 0 &&
+            simulationView.GetExtent().y > 0
         };
 
         if (hasView)
             RenderSimulationView(scene, frame, recorder);
 
+        const auto swapchainImage{mSwapchain.GetImage(imageIndex)};
+        const bool overlay{UsesImGui()};
         {
             KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::Blit);
-            TransitionForBlit(recorder, imageIndex, hasView);
-            const auto swapchainImage{mSwapchain.GetImage(imageIndex)};
+            render_transitions::for_blit(simulationView, recorder, swapchainImage, hasView);
             if (hasView)
             {
-                const auto sourceExtent{GetCurrentSimulationView().GetVkExtent()};
+                const auto sourceExtent{simulationView.GetVkExtent()};
                 const auto targetExtent{mSwapchain.GetExtent()};
                 constexpr vk::ImageSubresourceLayers kColorLayer{vk::ImageAspectFlagBits::eColor, 0, 0, 1};
                 const vk::ImageBlit2 region{
@@ -2050,7 +1820,7 @@ namespace kailux
                     sourceExtent.height == targetExtent.height
                 };
                 const vk::BlitImageInfo2 blitInfo{
-                    GetCurrentSimulationView().GetPresentedTexture().GetImage(),
+                    simulationView.GetPresentedTexture().GetImage(),
                     vk::ImageLayout::eTransferSrcOptimal,
                     swapchainImage,
                     vk::ImageLayout::eTransferDstOptimal,
@@ -2072,12 +1842,12 @@ namespace kailux
                 );
             }
 
-            TransitionAfterBlit(recorder, imageIndex);
+            render_transitions::after_blit(recorder, swapchainImage, overlay);
         }
-        if (UsesImGui())
+        if (overlay)
         {
             RecordImGuiPass(scene, frame, recorder, imageIndex);
-            TransitionForPresent(recorder, imageIndex);
+            render_transitions::for_present(recorder, swapchainImage);
         }
     }
 
@@ -2086,7 +1856,7 @@ namespace kailux
         KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::ScenePass);
         const auto sceneExtent{sceneView.GetVkExtent()};
 
-        TransitionForMainPass(sceneView, recorder);
+        render_transitions::for_main_pass(sceneView, recorder);
 
         constexpr vk::ClearColorValue clearColor(std::array{0u, 0u, 0u, 0u});
         constexpr vk::ClearColorValue idClear(std::array{~0u, ~0u, ~0u, ~0u});

@@ -256,15 +256,6 @@ namespace kailux
 
         static glm::ivec2 apply_scale(glm::ivec2 extent, float scale);
 
-        void TransitionForMainPass(const RenderTarget &sceneView, const CommandRecorder& recorder) const;
-        void TransitionForSimulationPass(const CommandRecorder &recorder) const;
-        void TransitionForGizmoPass(const RenderTarget &sceneView, const CommandRecorder& recorder) const;
-        void TransitionForOutlinePass(const RenderTarget &sceneView, const CommandRecorder& recorder, uint32_t imageIndex) const;
-        void TransitionForPickerAndPostProcess(const FrameData& frame, const RenderTarget &sceneView, const CommandRecorder& recorder) const;
-        void TransitionForPresent(const CommandRecorder& recorder, uint32_t imageIndex) const;
-        void TransitionForBlit(const CommandRecorder& recorder, uint32_t imageIndex, bool hasSource) const;
-        void TransitionAfterBlit(const CommandRecorder& recorder, uint32_t imageIndex) const;
-
         EngineSpecification                        mSpecification;
         Context                                    mContext;
         Swapchain                                  mSwapchain;
