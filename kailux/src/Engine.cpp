@@ -1,22 +1,14 @@
 #include "Engine.h"
 
-#include <fstream>
-#include <magic_enum/magic_enum.hpp>
+#include <format>
+#include <utility>
+#include <vector>
 
 #include "window/Window.h"
 #include "Clock.h"
 #include "EngineSpecification.h"
-#include "FileDialog.h"
-#include "assets/AssetUtils.h"
-#include "mesh/MeshGeometry.h"
 #include "Log.h"
 #include "command/OneTimeCommand.h"
-#include "components/entt/CachedPhysicsData.h"
-#include "components/entt/MeshComponent.h"
-#include "components/entt/NativeScriptComponent.h"
-#include "components/entt/PhysicsComponent.h"
-#include "components/entt/PhysicsControlComponent.h"
-#include "components/entt/TagComponent.h"
 #include "components/gpu/CameraData.h"
 #include "profiling/Profiling.h"
 
@@ -25,6 +17,7 @@ namespace kailux
     Engine::Engine() : mAssetManager(mRenderer),
                        mPhysicsSystem(mPhysicsRegistry),
                        mAudioSystem(mAudioRegistry),
+                       mEntityFactory(mAssetManager, mPhysicsSystem, mGizmoRegistry),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -49,6 +42,10 @@ namespace kailux
 
         mRenderer.CreateFrameResources(window, mAssetManager.GetTextureRegistry(), mParticleSystem);
 
+        mEntityFactory.SetOnWarningLog([this](auto msg)
+        {
+            mOnWarningLog(msg);
+        });
         ConfigureAssetManager();
         ConfigurePhysicsSystem();
         ConfigureAudioSystem();
@@ -382,77 +379,13 @@ namespace kailux
 
     entt::entity Engine::SpawnPrimitive(Scene &scene, std::string_view name, MeshType type, const Transform &transform)
     {
-        const auto& builtins{mAssetManager.GetMeshRegistry().GetBuiltins()};
-        MeshComponent component;
-        MeshMaterialData material;
-        switch (type)
-        {
-            case MeshType::Plane:
-                component = {builtins.plane, mesh_geometry::details::plane_bounds()};
-                material  = make_grid_material();
-                break;
-            case MeshType::Cube:
-                component = {builtins.cube, mesh_geometry::details::cube_bounds()};
-                break;
-            case MeshType::Sphere:
-                component = {builtins.sphere, mesh_geometry::details::sphere_bounds()};
-                break;
-            case MeshType::Cone:
-                component = {builtins.cone, mesh_geometry::details::cone_bounds()};
-                break;
-            case MeshType::Cylinder:
-                component = {builtins.cylinder, mesh_geometry::details::cylinder_bounds()};
-                break;
-            case MeshType::Torus:
-                component = {builtins.torus, mesh_geometry::details::torus_bounds()};
-                break;
-            default:
-                mOnWarningLog("SpawnPrimitive only supports built-in primitive meshes");
-                return entt::null;
-        }
-        const auto created{scene.CreateMeshEntity(
-            name.empty() ? scene.GetMeshEntityName() : std::string{name},
-            component,
-            mAssetManager.GetTextureRegistry().GetDefaultMaterialHandle(),
-            transform,
-            material
-        )};
-        if (!created)
-        {
-            mOnWarningLog(created.error());
-            return entt::null;
-        }
-        scene.AttachMeshSource(*created, {"", type});
-        return *created;
+        return mEntityFactory.SpawnPrimitive(scene, name, type, transform);
     }
 
     entt::entity Engine::SpawnMesh(Scene &scene, const std::filesystem::path &path, std::string_view name,
         const Transform &transform, std::optional<PhysicsCreationOptions> physics)
     {
-        if (!asset_utils::is_mesh_type_supported(path))
-        {
-            mOnWarningLog(std::format("SpawnMesh: '{}' is not a supported mesh file", path.string()));
-            return entt::null;
-        }
-
-        const auto entity{scene.CreateEntity(name.empty() ? scene.GetMeshEntityName() : std::string{name})};
-        scene.SetLocalTransform(entity, transform);
-
-        MeshRequest request;
-        request.target    = entity;
-        request.name      = std::string{name};
-        request.record    = {path.generic_string(), MeshType::Loaded};
-        request.transform = transform;
-        if (physics)
-            request.physics = {
-                physics->bodyType,
-                physics->canBecomeDynamic,
-                physics->mass,
-                physics->isSensor
-            };
-
-        mAssetManager.RequestMesh(scene, request);
-        return entity;
+        return mEntityFactory.SpawnMesh(scene, path, name, transform, physics);
     }
 
     void Engine::Update(Scene &scene, float deltaTime)
@@ -498,112 +431,37 @@ namespace kailux
 
     bool Engine::AddPhysicsToEntity(Scene& scene, entt::entity entity, PhysicsCreationOptions options)
     {
-        const auto handle{mPhysicsSystem.AddPhysicsToEntity(scene, entity, options)};
-        if (!handle)
-            return false;
-
-        scene.AttachPhysics(
-            entity,
-            {
-                *handle,
-                options.bodyType,
-                options.canBecomeDynamic,
-                options.mass,
-                options.isSensor
-            }
-        );
-        return true;
+        return mEntityFactory.AddPhysicsToEntity(scene, entity, options);
     }
 
     void Engine::AddLightEntity(Scene& scene, LightType type)
     {
-        switch (type)
-        {
-            case LightType::Point:
-                if (const auto pointLight{
-                    scene.CreatePointLightEntity(
-                        scene.GetLightEntityName(),
-                        {mGizmoRegistry.GetBuiltins().pointLight, 0.5f, {1.f, 1.f, 1.f, 1.f}},
-                        {})
-                }; !pointLight)
-                    mOnWarningLog(pointLight.error());
-                break;
-            default:
-                break;
-        }
+        mEntityFactory.AddLightEntity(scene, type);
     }
 
     void Engine::AddCameraEntity(Scene& scene, int width, int height)
     {
-        const auto camera{
-            scene.CreateCameraEntity(
-                scene.GetCameraEntityName(),
-                {mGizmoRegistry.GetBuiltins().camera, 0.5f, {1.f, 1.f, 1.f, 1.f}},
-                {},
-                false
-            )
-        };
-        if (!camera)
-            mOnWarningLog(camera.error());
+        mEntityFactory.AddCameraEntity(scene);
     }
 
     void Engine::AddAudioSourceEntity(Scene &scene)
     {
-        if (const auto audioSource{
-            scene.CreateAudioSourceEntity(
-                scene.GetAudioSourceEntityName(),
-                {
-                    mGizmoRegistry.GetBuiltins().audioSource,
-                    0.5f,
-                    {1.f, 1.f, 1.f, 1.f}
-                },
-                {}
-            )
-        }; !audioSource)
-            mOnWarningLog(audioSource.error());
+        mEntityFactory.AddAudioSourceEntity(scene);
     }
 
     bool Engine::AddAudioSourceToEntity(Scene &scene, entt::entity entity)
     {
-        return scene.AttachAudioSource(
-            entity,
-            {
-                mGizmoRegistry.GetBuiltins().audioSource,
-                0.5f,
-                {1.f, 1.f, 1.f, 1.f}
-            },
-            {}
-        );
+        return mEntityFactory.AddAudioSourceToEntity(scene, entity);
     }
 
     void Engine::AddParticleEmitterEntity(Scene &scene, const ParticleEmitterSettings &settings)
     {
-        if (const auto emitter{
-            scene.CreateParticleEmitterEntity(
-                scene.GetParticleEmitterEntityName(),
-                {
-                    mGizmoRegistry.GetBuiltins().particleEmitter,
-                    0.5f,
-                    {1.f, 1.f, 1.f, 1.f}
-                },
-                {},
-                settings
-            )
-        }; !emitter)
-            mOnWarningLog(emitter.error());
+        mEntityFactory.AddParticleEmitterEntity(scene, settings);
     }
 
     bool Engine::AddParticleEmitterToEntity(Scene &scene, entt::entity entity, const ParticleEmitterSettings &settings)
     {
-        return scene.AttachParticleEmitter(
-            entity,
-            {
-                mGizmoRegistry.GetBuiltins().particleEmitter,
-                0.5f,
-                {1.f, 1.f, 1.f, 1.f}
-            },
-            settings
-        );
+        return mEntityFactory.AddParticleEmitterToEntity(scene, entity, settings);
     }
 
     void Engine::EmitParticles(const glm::vec3 &position, const ParticleBurst &burst)

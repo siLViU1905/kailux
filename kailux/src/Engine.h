@@ -9,6 +9,7 @@
 #include <entt/entt.hpp>
 
 #include "assets/AssetManager.h"
+#include "scene/EntityFactory.h"
 #include "scene/Scene.h"
 #include "scene/SceneInstantiator.h"
 #include "physics/PhysicsRegistry.h"
@@ -169,6 +170,7 @@ namespace kailux
         PhysicsSystem                                mPhysicsSystem;
         AudioSystem                                  mAudioSystem;
         ScriptSystem                                 mScriptSystem;
+        EntityFactory                                mEntityFactory;
 
         CameraController                           mCameraController;
         std::optional<std::chrono::steady_clock::time_point> mSimulationStartRequestedAt;

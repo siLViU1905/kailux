@@ -25,6 +25,7 @@ add_library(kailux STATIC
         src/descriptor/DescriptorPool.cpp
         src/descriptor/DescriptorSet.cpp
         src/scene/Scene.cpp
+        src/scene/EntityFactory.cpp
         src/texture/Texture.cpp
         src/texture/TextureAllocator.cpp
         src/texture/ImageLoader.cpp
