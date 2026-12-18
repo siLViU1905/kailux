@@ -32,6 +32,7 @@
 #include "gizmo/GizmoRegistry.h"
 #include "passes/GizmoPass.h"
 #include "particles/ParticleSystem.h"
+#include "rendering/ComputeCulling.h"
 #include "rendering/FrameDataUpdater.h"
 #include "rendering/ShadowRenderer.h"
 #include "rendering/ViewManager.h"
@@ -194,8 +195,6 @@ namespace kailux
         void OnTextureSlotsFreed(std::span<const uint32_t> textureSlots);
 
         void CreateComputePicker();
-        void CreateComputeCuller();
-        void CreateComputeCompactor();
 
         void CheckRuntimePresentSupport() const;
 
@@ -216,15 +215,6 @@ namespace kailux
         void                                        RecordImGuiPass(Scene &scene, const FrameData& frame, CommandRecorder &recorder, uint32_t imageIndex);
 
         void RecreateSwapchainResources(const Window& window);
-
-        void ExecuteCulling(
-            const Scene &scene,
-            const FrameData &frame,
-            const CommandRecorder &recorder,
-            entt::entity camera,
-            vk::Extent2D extent,
-            CullingPreset preset
-        ) const;
 
         EngineSpecification                        mSpecification;
         Context                                    mContext;
@@ -266,8 +256,7 @@ namespace kailux
         GizmoPass                                  mGizmoPass;
         OutlinePass                                mOutlinePass;
         ComputePicker                              mComputePicker;
-        ComputeCuller                              mComputeCuller;
-        ComputeCompactor                           mComputeCompactor;
+        ComputeCulling                             mComputeCulling;
         ShadowRenderer                             mShadowRenderer;
         FrameDataUpdater                           mFrameDataUpdater;
         ParticleSystem                             mParticleSystem;

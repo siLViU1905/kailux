@@ -17,6 +17,8 @@ namespace kailux
             PushImpl<kPushConstantRanges, Pcs...>(cmd, pcs...);
         }
 
+        static constexpr uint32_t kWorkgroupSize{256};
+
     private:
         static constexpr std::string_view kComputeShaderPath = "shaders/cull_compute_shader.glsl";
 

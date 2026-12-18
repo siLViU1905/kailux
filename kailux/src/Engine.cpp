@@ -68,8 +68,7 @@ namespace kailux
         CreateAudioRegistry();
         CreateGizmoRegistry();
         CreateComputePicker();
-        CreateComputeCuller();
-        CreateComputeCompactor();
+        mComputeCulling.CreatePasses(mContext);
         mShadowRenderer.CreateShadowMaps();
 
         mViewManager.CreateViews(mSpecification.renderMode);
@@ -351,8 +350,8 @@ namespace kailux
                 mGizmoPass,
                 mComputePicker,
                 mOutlinePass,
-                mComputeCuller,
-                mComputeCompactor,
+                mComputeCulling.GetCuller(),
+                mComputeCulling.GetCompactor(),
                 mShadowRenderer.GetShadowPass(),
                 mShadowRenderer.GetDirectionalShadowMap(),
                 mShadowRenderer.GetPointShadowMap(),
@@ -543,16 +542,6 @@ namespace kailux
         mComputePicker = ComputePicker::create(mContext, details::kFramesInFlight);
     }
 
-    void Engine::CreateComputeCuller()
-    {
-        mComputeCuller = ComputeCuller::create(mContext, details::kFramesInFlight);
-    }
-
-    void Engine::CreateComputeCompactor()
-    {
-        mComputeCompactor = ComputeCompactor::create(mContext, details::kFramesInFlight);
-    }
-
     void Engine::CheckRuntimePresentSupport() const
     {
         constexpr vk::FormatFeatureFlags kRequired{
@@ -651,7 +640,7 @@ namespace kailux
 
             mFrameDataUpdater.Update(scene, frame, sceneView, mViewManager.GetSimulationView(mCurrentFrame), recorder);
             if (IsEditor())
-                ExecuteCulling(
+                mComputeCulling.Execute(
                     scene,
                     frame,
                     recorder,
@@ -938,95 +927,6 @@ namespace kailux
         return entity;
     }
 
-    void Engine::ExecuteCulling(
-        const Scene &scene,
-        const FrameData &frame,
-        const CommandRecorder &recorder,
-        entt::entity camera,
-        vk::Extent2D extent,
-        CullingPreset preset
-    ) const
-    {
-        KAILUX_PROFILE_GPU(
-            recorder.GetCommandBuffer(),
-            preset == CullingPreset::SceneView ? GpuSection::SceneCulling : GpuSection::SimulationCulling
-        );
-        const auto cmd = recorder.GetCommandBuffer();
-
-        const auto& uploadState{frame.GetMeshUploadState()};
-        const auto totalObjects{uploadState.objectCount};
-        const auto commandCount{uploadState.batches.GetCommandCount()};
-
-        cmd.fillBuffer(
-            frame.GetCullerCountBuffer().GetBuffer(),
-            0,
-            frame.GetCullerCountBuffer().GetSize(),
-            0
-        );
-
-        if (commandCount > 0)
-            cmd.copyBuffer(
-                frame.GetCullerInputCommandsBuffer().GetBuffer(),
-                frame.GetBatchCommandsBuffer().GetBuffer(),
-                vk::BufferCopy{0, 0, commandCount * sizeof(vk::DrawIndexedIndirectCommand)}
-                );
-
-        recorder.BufferMemoryBarriers(frame.GetCullerFillMemoryBarriers());
-
-        if (totalObjects == 0)
-            return;
-
-        mComputeCuller.Bind(cmd);
-        frame.GetCullerDescriptorSet().Bind(mComputeCuller.GetPipeline(), cmd);
-
-        const auto cameraData{camera::build_camera_data(scene, camera, {extent.width, extent.height})};
-
-        const auto planes{camera::get_frustum_planes(cameraData.projection, cameraData.view)};
-
-        const float projFactor{
-            0.5f * static_cast<float>(extent.height) * std::abs(cameraData.projection[1][1])
-        };
-        const glm::vec4 cameraPosition{glm::vec3(cameraData.positionAndExposure), projFactor};
-
-        const auto& graphics{scene.GetGraphicsSettings()};
-        const auto& lod{preset == CullingPreset::SceneView ? graphics.sceneLod : graphics.simulationLod};
-
-        mComputeCuller.Push<compute_pass_push_constants::CullParams>(
-            cmd,
-            {
-                planes,
-                cameraPosition,
-                {
-                    static_cast<float>(totalObjects),
-                    static_cast<float>(lod.maxLod),
-                    lod.GetErrorThreshold(),
-                    0.f
-                }
-            }
-        );
-
-        uint32_t groupX = (totalObjects + 255) / 256;
-        mComputeCuller.Execute(cmd, {groupX, 1, 1});
-
-        recorder.BufferMemoryBarriers(frame.GetCullerOutputMemoryBarriers());
-
-        mComputeCompactor.Bind(cmd);
-        frame.GetCompactorDescriptorSet().Bind(mComputeCompactor.GetPipeline(), cmd);
-        mComputeCompactor.Push<compute_pass_push_constants::CompactParams>(cmd, {commandCount});
-        mComputeCompactor.Execute(
-            cmd,
-            {(commandCount + ComputeCompactor::kWorkgroupSize - 1) / ComputeCompactor::kWorkgroupSize, 1, 1}
-        );
-
-        recorder.BufferMemoryBarriers(frame.GetCullerBufferMemoryBarriers());
-
-        KAILUX_PROFILE_GPU_INDIRECT_DRAWS(
-            cmd,
-            frame.GetCullerCountBuffer().GetBuffer(),
-            preset == CullingPreset::SceneView ? GpuSection::ScenePass : GpuSection::SimulationView
-            );
-    }
-
     void Engine::RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const
     {
         const auto cmd = recorder.GetCommandBuffer();
@@ -1163,7 +1063,7 @@ namespace kailux
         };
 
         recorder.BufferMemoryBarriers(frame.GetIndirectReadToWriteBarriers());
-        ExecuteCulling(scene, frame, recorder, primaryCamera, extent, CullingPreset::SimulationView);
+        mComputeCulling.Execute(scene, frame, recorder, primaryCamera, extent, CullingPreset::SimulationView);
 
         render_transitions::for_simulation_pass(simulationView, recorder);
 
