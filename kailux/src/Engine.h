@@ -43,7 +43,11 @@ namespace kailux
     class Engine
     {
     public:
-        KAILUX_DECLARE_NON_COPYABLE_MOVABLE(Engine)
+        Engine(const Engine&) = delete;
+        Engine& operator=(const Engine&) = delete;
+        Engine(Engine&&) = delete;
+        Engine& operator=(Engine&&) = delete;
+
         ~Engine();
 
         static Engine create(Window& window, EngineSpecification specification);
@@ -158,6 +162,9 @@ namespace kailux
         friend class ScriptServices;
 
     private:
+        Engine();
+        Engine(Window& window, EngineSpecification specification);
+
         static constexpr std::string_view kDirectoryIconPath = "assets/icons/directory_icon.png";
         static constexpr std::string_view kFileIconPath = "assets/icons/file_icon.png";
 
@@ -176,12 +183,11 @@ namespace kailux
         void CreatePhysicsRegistry();
         void CreateAudioRegistry();
         void CreateGizmoRegistry();
-        void CreateAssetPipeline();
-        void CreateMaterialTextureSystem();
-        void CreatePhysicsSystem();
-        void CreateAudioSystem();
+        void ConfigureAssetPipeline();
+        void ConfigureMaterialTextureSystem();
+        void ConfigurePhysicsSystem();
+        void ConfigureAudioSystem();
         void CreateParticleSystem();
-        void CreateScriptSystem();
         void CreateImGui(Window& window);
 
         void SeedDefaultTextures();
@@ -268,13 +274,13 @@ namespace kailux
         AudioRegistry                              mAudioRegistry;
         GizmoRegistry                              mGizmoRegistry;
 
+        std::array<FrameData, details::kFramesInFlight> mFrames;
         AssetPipeline                                mAssetPipeline;
         PhysicsSystem                                mPhysicsSystem;
         AudioSystem                                  mAudioSystem;
         ScriptSystem                                 mScriptSystem;
         DeferredResourceEraser<details::kFramesInFlight + 1> mDeferredResourceEraser;
         MaterialTextureSystem                                mMaterialTextureSystem;
-        std::array<FrameData, details::kFramesInFlight>    mFrames;
         uint32_t                                   mCurrentFrame;
 
         CameraController                           mCameraController;

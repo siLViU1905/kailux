@@ -47,125 +47,54 @@ namespace kailux
     {
     }
 
-    Engine::Engine(Engine &&other) noexcept : mSpecification(other.mSpecification),
-                                              mContext(std::move(other.mContext)),
-                                              mSwapchain(std::move(other.mSwapchain)),
-                                              mImGuiBackend(std::move(other.mImGuiBackend)),
-                                              mTransferManager(std::move(other.mTransferManager)),
-                                              mMeshRegistry(std::move(other.mMeshRegistry)),
-                                              mTextureRegistry(std::move(other.mTextureRegistry)),
-                                              mPhysicsRegistry(std::move(other.mPhysicsRegistry)),
-                                              mAudioRegistry(std::move(other.mAudioRegistry)),
-                                              mGizmoRegistry(std::move(other.mGizmoRegistry)),
-                                              mAssetPipeline(std::move(other.mAssetPipeline)),
-                                              mPhysicsSystem(std::move(other.mPhysicsSystem)),
-                                              mAudioSystem(std::move(other.mAudioSystem)),
-                                              mScriptSystem(std::move(other.mScriptSystem)),
-                                              mDeferredResourceEraser(std::move(other.mDeferredResourceEraser)),
-                                              mMaterialTextureSystem(mContext, mTextureRegistry, mTransferManager, mFrames, mDeferredResourceEraser),
-                                              mFrames(std::move(other.mFrames)),
-                                              mCurrentFrame(other.mCurrentFrame),
-                                              mCameraController(std::move(other.mCameraController)),
-                                              mSimulationStartRequestedAt(other.mSimulationStartRequestedAt),
-                                              mStartSimulationOnAttach(other.mStartSimulationOnAttach),
-                                              mScrollDelta(other.mScrollDelta),
-                                              pThreadDispatcher(other.pThreadDispatcher),
-                                              mOnLoadSceneRequest(std::move(other.mOnLoadSceneRequest)),
-                                              mSceneViews(std::move(other.mSceneViews)),
-                                              mSimulationViews(std::move(other.mSimulationViews)),
-                                              mRetiredViews(std::move(other.mRetiredViews)),
-                                              mSceneResize(other.mSceneResize),
-                                              mSimulationResize(other.mSimulationResize),
-                                              mSimulationViewActive(other.mSimulationViewActive),
-                                              mSceneViewExtent(other.mSceneViewExtent),
-                                              mRenderScale(other.mRenderScale),
-                                              mSimulationSamples(other.mSimulationSamples),
-                                              mMainPass(std::move(other.mMainPass)),
-                                              mSkyboxPass(std::move(other.mSkyboxPass)),
-                                              mGizmoPass(std::move(other.mGizmoPass)),
-                                              mOutlinePass(std::move(other.mOutlinePass)),
-                                              mComputePicker(std::move(other.mComputePicker)),
-                                              mPickedEntity(other.mPickedEntity),
-                                              mComputeCuller(std::move(other.mComputeCuller)),
-                                              mComputeCompactor(std::move(other.mComputeCompactor)),
-                                              mShadowPass(std::move(other.mShadowPass)),
-                                              mParticleSystem(std::move(other.mParticleSystem)),
-                                              mDirectionalShadowMap(std::move(other.mDirectionalShadowMap)),
-                                              mPointShadowMap(std::move(other.mPointShadowMap)),
-                                              mDirectionalShadowSets(other.mDirectionalShadowSets),
-                                              mPointShadowSets(other.mPointShadowSets),
-                                              mOnInfoLog(std::move(other.mOnInfoLog)),
-                                              mOnWarningLog(std::move(other.mOnWarningLog)),
-                                              mOnErrorLog(std::move(other.mOnErrorLog))
+    Engine::Engine(Window &window, EngineSpecification specification) : Engine()
     {
-        CreateAssetPipeline();
-        CreateMaterialTextureSystem();
-        CreatePhysicsSystem();
-        CreateAudioSystem();
-        CreateScriptSystem();
-    }
+        mSpecification = specification;
+        if (mSpecification.renderMode == RenderMode::Editor)
+            mSpecification.useImgui = true;
+        else
+            mSimulationViewActive = true;
 
-    Engine &Engine::operator=(Engine &&other) noexcept
-    {
-        if (this != &other)
-        {
-            mSpecification = other.mSpecification;
-            mContext = std::move(other.mContext);
-            mSwapchain = std::move(other.mSwapchain);
-            mImGuiBackend = std::move(other.mImGuiBackend);
-            mTransferManager = std::move(other.mTransferManager);
-            mMeshRegistry = std::move(other.mMeshRegistry);
-            mTextureRegistry = std::move(other.mTextureRegistry);
-            mPhysicsRegistry = std::move(other.mPhysicsRegistry);
-            mAudioRegistry = std::move(other.mAudioRegistry);
-            mGizmoRegistry = std::move(other.mGizmoRegistry);
-            mAssetPipeline = std::move(other.mAssetPipeline);
-            mPhysicsSystem = std::move(other.mPhysicsSystem);
-            mAudioSystem = std::move(other.mAudioSystem);
-            mScriptSystem = std::move(other.mScriptSystem);
-            mDeferredResourceEraser = std::move(other.mDeferredResourceEraser);
-            mFrames = std::move(other.mFrames);
-            mCurrentFrame = other.mCurrentFrame;
-            mCameraController = std::move(other.mCameraController);
-            mSimulationStartRequestedAt = other.mSimulationStartRequestedAt;
-            mStartSimulationOnAttach = other.mStartSimulationOnAttach;
-            mScrollDelta = other.mScrollDelta;
-            pThreadDispatcher = other.pThreadDispatcher;
-            mOnLoadSceneRequest = std::move(other.mOnLoadSceneRequest);
-            mSceneViews = std::move(other.mSceneViews);
-            mSimulationViews = std::move(other.mSimulationViews);
-            mRetiredViews = std::move(other.mRetiredViews);
-            mSceneResize = other.mSceneResize;
-            mSimulationResize = other.mSimulationResize;
-            mSimulationViewActive = other.mSimulationViewActive;
-            mSceneViewExtent = other.mSceneViewExtent;
-            mRenderScale = other.mRenderScale;
-            mSimulationSamples = other.mSimulationSamples;
-            mMainPass = std::move(other.mMainPass);
-            mSkyboxPass = std::move(other.mSkyboxPass);
-            mGizmoPass = std::move(other.mGizmoPass);
-            mOutlinePass = std::move(other.mOutlinePass);
-            mComputePicker = std::move(other.mComputePicker);
-            mPickedEntity = other.mPickedEntity;
-            mComputeCuller = std::move(other.mComputeCuller);
-            mComputeCompactor = std::move(other.mComputeCompactor);
-            mShadowPass = std::move(other.mShadowPass);
-            mParticleSystem = std::move(other.mParticleSystem);
-            mDirectionalShadowMap = std::move(other.mDirectionalShadowMap);
-            mPointShadowMap = std::move(other.mPointShadowMap);
-            mDirectionalShadowSets = other.mDirectionalShadowSets;
-            mPointShadowSets = other.mPointShadowSets;
-            mOnInfoLog = std::move(other.mOnInfoLog);
-            mOnWarningLog = std::move(other.mOnWarningLog);
-            mOnErrorLog = std::move(other.mOnErrorLog);
+        CreateRenderingContext(window);
+        if (!IsEditor())
+            CheckRuntimePresentSupport();
 
-            CreateAssetPipeline();
-            CreateMaterialTextureSystem();
-            CreatePhysicsSystem();
-            CreateAudioSystem();
-            CreateScriptSystem();
-        }
-        return *this;
+        OneTimeCommand::create_command_pools(mContext);
+        CreateMainPass();
+        CreateSkybox();
+        CreateGizmoPass();
+        CreateOutlinePass();
+        CreateShadowPass();
+        CreateTransferManager();
+        CreateMeshRegistry();
+        CreateTextureRegistry();
+        CreatePhysicsRegistry();
+        CreateAudioRegistry();
+        CreateGizmoRegistry();
+        CreateComputePicker();
+        CreateComputeCuller();
+        CreateComputeCompactor();
+        mDirectionalShadowMap = CreateDirectionalShadowMap(details::kShadowMapResolution);
+        mPointShadowMap = CreatePointShadowMap(details::kPointShadowResolution);
+
+        CreateSceneViews();
+        CreateFrameResources();
+
+        SeedDefaultTextures();
+
+        if (UsesImGui())
+            CreateImGui(window);
+        if (IsEditor())
+            AcquireViewTextureIds();
+
+        ConfigureAssetPipeline();
+        ConfigureMaterialTextureSystem();
+        ConfigurePhysicsSystem();
+        ConfigureAudioSystem();
+        CreateParticleSystem();
+        mScriptSystem.MakeServices(*this);
+
+        KAILUX_PROFILE_GPU_INIT(mContext);
     }
 
     Engine::~Engine()
@@ -182,56 +111,7 @@ namespace kailux
 
     Engine Engine::create(Window &window, EngineSpecification specification)
     {
-        Engine engine;
-
-        engine.mSpecification = specification;
-        if (engine.mSpecification.renderMode == RenderMode::Editor)
-            engine.mSpecification.useImgui = true;
-        else
-            engine.mSimulationViewActive = true;
-
-        engine.CreateRenderingContext(window);
-        if (!engine.IsEditor())
-            engine.CheckRuntimePresentSupport();
-
-        OneTimeCommand::create_command_pools(engine.mContext);
-        engine.CreateMainPass();
-        engine.CreateSkybox();
-        engine.CreateGizmoPass();
-        engine.CreateOutlinePass();
-        engine.CreateShadowPass();
-        engine.CreateTransferManager();
-        engine.CreateMeshRegistry();
-        engine.CreateTextureRegistry();
-        engine.CreatePhysicsRegistry();
-        engine.CreateAudioRegistry();
-        engine.CreateGizmoRegistry();
-        engine.CreateComputePicker();
-        engine.CreateComputeCuller();
-        engine.CreateComputeCompactor();
-        engine.mDirectionalShadowMap = engine.CreateDirectionalShadowMap(details::kShadowMapResolution);
-        engine.mPointShadowMap = engine.CreatePointShadowMap(details::kPointShadowResolution);
-
-        engine.CreateSceneViews();
-        engine.CreateFrameResources();
-
-        engine.SeedDefaultTextures();
-
-        if (engine.UsesImGui())
-            engine.CreateImGui(window);
-        if (engine.IsEditor())
-            engine.AcquireViewTextureIds();
-
-        engine.CreateAssetPipeline();
-        engine.CreateMaterialTextureSystem();
-        engine.CreatePhysicsSystem();
-        engine.CreateAudioSystem();
-        engine.CreateParticleSystem();
-        engine.CreateScriptSystem();
-
-        KAILUX_PROFILE_GPU_INIT(engine.mContext);
-
-        return engine;
+        return Engine{window, specification};
     }
 
     void Engine::SetOnImGuiRender(OnImGuiRender &&callback)
@@ -537,9 +417,8 @@ namespace kailux
         otc.Submit(mContext);
     }
 
-    void Engine::CreateAssetPipeline()
+    void Engine::ConfigureAssetPipeline()
     {
-        mAssetPipeline = {mContext, mMeshRegistry, mTextureRegistry, mTransferManager, mFrames};
         mAssetPipeline.SetOnInfoLog([this](auto msg)
         {
             mOnInfoLog(msg);
@@ -563,10 +442,8 @@ namespace kailux
         });
     }
 
-    void Engine::CreateMaterialTextureSystem()
+    void Engine::ConfigureMaterialTextureSystem()
     {
-        mMaterialTextureSystem = {mContext, mTextureRegistry, mTransferManager, mFrames, mDeferredResourceEraser};
-        mMaterialTextureSystem.SetThreadDispatcher(pThreadDispatcher);
         mMaterialTextureSystem.SetOnTexturesFreed([this](auto slots)
         {
             OnTextureSlotsFreed(slots);
@@ -577,9 +454,8 @@ namespace kailux
         });
     }
 
-    void Engine::CreatePhysicsSystem()
+    void Engine::ConfigurePhysicsSystem()
     {
-        mPhysicsSystem = PhysicsSystem{mPhysicsRegistry};
         mPhysicsSystem.SetOnInfoLog([this](auto msg)
         {
             mOnInfoLog(msg);
@@ -594,9 +470,8 @@ namespace kailux
         });
     }
 
-    void Engine::CreateAudioSystem()
+    void Engine::ConfigureAudioSystem()
     {
-        mAudioSystem = AudioSystem{mAudioRegistry};
         mAudioSystem.SetOnInfoLog([this](auto msg)
         {
             mOnInfoLog(msg);
@@ -610,12 +485,6 @@ namespace kailux
     void Engine::CreateParticleSystem()
     {
         mParticleSystem = ParticleSystem::create(mContext, mSwapchain, mFrames);
-    }
-
-    void Engine::CreateScriptSystem()
-    {
-        mScriptSystem = {};
-        mScriptSystem.MakeServices(*this);
     }
 
     void Engine::CreateImGui(Window &window)
@@ -1032,10 +901,6 @@ namespace kailux
     void Engine::SetOnInfoLog(OnLog &&callback)
     {
         mOnInfoLog = std::move(callback);
-        mAssetPipeline.SetOnInfoLog([this](auto msg)
-        {
-            mOnInfoLog(msg);
-        });
     }
 
     void Engine::SetOnWarningLog(OnLog &&callback)

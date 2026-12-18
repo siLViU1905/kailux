@@ -3,14 +3,10 @@
 namespace kailux
 {
     Application::Application(const ApplicationSpecification& specification)
+        : mWindow(Window::create(specification.window.width, specification.window.height, specification.window.title)),
+          mEngine(Engine::create(mWindow, specification.engine))
     {
-        const auto& windowInfo{specification.window};
-        mWindow = Window::create(windowInfo.width, windowInfo.height, windowInfo.title);
-        mWindow.UpdateUserPointer();
-
-        const auto& engineInfo{specification.engine};
-        mEngine = Engine::create(mWindow, engineInfo);
-        mEngine.GetPhysicsSystem().SetTickRate(engineInfo.physicsTickRate);
+        mEngine.GetPhysicsSystem().SetTickRate(specification.engine.physicsTickRate);
 
         mThreadDispatcher = ThreadDispatcher::create(specification.workerThreads);
         mEngine.SetThreadDispatcher(mThreadDispatcher);
