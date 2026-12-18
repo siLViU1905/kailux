@@ -14,7 +14,6 @@
 #include <entt/entt.hpp>
 
 #include "AssetPipeline.h"
-#include "passes/ComputePicker.h"
 #include "scene/Scene.h"
 #include "scene/SceneInstantiator.h"
 #include "TransferManager.h"
@@ -25,16 +24,12 @@
 #include "utilities/ThreadDispatcher.h"
 #include "DeferredResourceEraser.h"
 #include "EngineSpecification.h"
-#include "RenderTarget.h"
 #include "audio/AudioSystem.h"
 #include "camera/CameraController.h"
 #include "components/gpu/CameraData.h"
 #include "gizmo/GizmoRegistry.h"
-#include "passes/GizmoPass.h"
 #include "particles/ParticleSystem.h"
-#include "rendering/ComputeCulling.h"
-#include "rendering/FrameDataUpdater.h"
-#include "rendering/ShadowRenderer.h"
+#include "rendering/FrameRenderer.h"
 #include "rendering/ViewManager.h"
 #include "scripting/ScriptSystem.h"
 #include "texture/MaterialTextureSystem.h"
@@ -172,11 +167,6 @@ namespace kailux
         void StartSimulation(Scene& scene);
 
         void CreateRenderingContext(Window& window);
-        void CreateMainPass();
-        void CreateSkybox();
-        void CreateGizmoPass();
-        void CreateOutlinePass();
-        void CreateFrameResources();
         void CreateTransferManager();
         void CreateMeshRegistry();
         void CreateTextureRegistry();
@@ -194,26 +184,12 @@ namespace kailux
         void ResetTextureDescriptors(std::span<const uint32_t> textureSlots);
         void OnTextureSlotsFreed(std::span<const uint32_t> textureSlots);
 
-        void CreateComputePicker();
-
         void CheckRuntimePresentSupport() const;
 
         bool IsEditor() const;
         bool UsesImGui() const;
 
-        void                                        Submit(const FrameData& frame, vk::Semaphore imageAvailableSemaphore, vk::Semaphore renderFinishedSemaphore) const;
-        void                                        RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
-        void                                        RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const;
-        void                                        RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const;
-        void                                        RecordImGuiData(Scene &scene, const FrameData& frame);
-        void                                        RecordPicker(const FrameData& frame, const CommandRecorder &recorder) const;
-        void                                        RecordOutline(const Scene &scene, const FrameData& frame, const CommandRecorder &recorder);
-        void                                        RenderSimulationView(const Scene &scene, const FrameData &frame, CommandRecorder &recorder);
-        void                                        RecordEditorPasses(Scene &scene, FrameData& frame, CommandRecorder &recorder, const RenderTarget &sceneView, uint32_t imageIndex);
-        void                                        RecordRuntimePresent(Scene &scene, const FrameData& frame, CommandRecorder &recorder, uint32_t imageIndex);
-        void                                        RenderScenePass(const FrameData &frame, CommandRecorder &recorder, const RenderTarget &sceneView);
-        void                                        RecordImGuiPass(Scene &scene, const FrameData& frame, CommandRecorder &recorder, uint32_t imageIndex);
-
+        void Submit(const FrameData &frame, vk::Semaphore imageAvailableSemaphore, vk::Semaphore renderFinishedSemaphore) const;
         void RecreateSwapchainResources(const Window& window);
 
         EngineSpecification                        mSpecification;
@@ -244,22 +220,10 @@ namespace kailux
         glm::vec2                                  mScrollDelta{0.f};
         ThreadDispatcher*                          pThreadDispatcher{};
         OnLoadSceneRequest                         mOnLoadSceneRequest;
-        OnImGuiRender                              mOnImGuiRender;
 
         ViewManager                                mViewManager;
-
-        compute_pass_push_constants::MouseCords     mSceneViewportMousePos;
-        graphics_pass_push_constants::Outline       mOutlineInfo;
-
-        MainPass                                   mMainPass;
-        SkyboxPass                                 mSkyboxPass;
-        GizmoPass                                  mGizmoPass;
-        OutlinePass                                mOutlinePass;
-        ComputePicker                              mComputePicker;
-        ComputeCulling                             mComputeCulling;
-        ShadowRenderer                             mShadowRenderer;
-        FrameDataUpdater                           mFrameDataUpdater;
         ParticleSystem                             mParticleSystem;
+        FrameRenderer                              mFrameRenderer;
 
         OnLog                                      mOnInfoLog;
         OnLog                                      mOnWarningLog;

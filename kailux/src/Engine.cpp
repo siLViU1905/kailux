@@ -10,7 +10,6 @@
 #include "FileDialog.h"
 #include "assets/AssetUtils.h"
 #include "mesh/MeshGeometry.h"
-#include "command/CommandRecorder.h"
 #include "Log.h"
 #include "command/OneTimeCommand.h"
 #include "components/entt/CachedPhysicsData.h"
@@ -22,11 +21,9 @@
 #include "components/entt/PhysicsComponent.h"
 #include "components/entt/PhysicsControlComponent.h"
 #include "components/entt/TagComponent.h"
-#include "components/entt/WorldTransform.h"
 #include "components/gpu/CameraData.h"
 #include "texture/TextureAllocator.h"
 #include "profiling/Profiling.h"
-#include "rendering/RenderTransitions.h"
 
 namespace kailux
 {
@@ -36,9 +33,8 @@ namespace kailux
                        mMaterialTextureSystem(mContext, mTextureRegistry, mTransferManager, mFrames, mDeferredResourceEraser),
                        mCurrentFrame(0),
                        mViewManager(mContext, mSwapchain, mFrames),
-                       mOutlineInfo(),
-                       mShadowRenderer(mContext, mSwapchain, mMeshRegistry, mFrames),
-                       mFrameDataUpdater(mMeshRegistry, mTextureRegistry, mShadowRenderer),
+                       mFrameRenderer(mContext, mSwapchain, mFrames, mViewManager, mImGuiBackend,
+                                      mMeshRegistry, mTextureRegistry, mGizmoRegistry, mParticleSystem),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -56,23 +52,17 @@ namespace kailux
             CheckRuntimePresentSupport();
 
         OneTimeCommand::create_command_pools(mContext);
-        CreateMainPass();
-        CreateSkybox();
-        CreateGizmoPass();
-        CreateOutlinePass();
-        mShadowRenderer.CreateShadowPass();
+        mFrameRenderer.CreateGraphicsPasses();
         CreateTransferManager();
         CreateMeshRegistry();
         CreateTextureRegistry();
         CreatePhysicsRegistry();
         CreateAudioRegistry();
         CreateGizmoRegistry();
-        CreateComputePicker();
-        mComputeCulling.CreatePasses(mContext);
-        mShadowRenderer.CreateShadowMaps();
+        mFrameRenderer.CreateComputePasses();
 
         mViewManager.CreateViews(mSpecification.renderMode);
-        CreateFrameResources();
+        mFrameRenderer.CreateFrameResources();
 
         SeedDefaultTextures();
 
@@ -110,7 +100,7 @@ namespace kailux
 
     void Engine::SetOnImGuiRender(OnImGuiRender &&callback)
     {
-        mOnImGuiRender = std::move(callback);
+        mFrameRenderer.SetOnImGuiRender(std::move(callback));
     }
 
     CameraData Engine::GetCameraData(Scene& scene) const
@@ -306,60 +296,6 @@ namespace kailux
         mSwapchain = Swapchain::create(window, mContext, ViewManager::kSceneSamples);
     }
 
-    void Engine::CreateMainPass()
-    {
-        mMainPass = MainPass::create(
-            mContext,
-            mSwapchain,
-            details::kFramesInFlight
-        );
-    }
-
-    void Engine::CreateSkybox()
-    {
-        mSkyboxPass = SkyboxPass::create(
-            mContext,
-            mSwapchain,
-            details::kFramesInFlight
-        );
-    }
-
-    void Engine::CreateGizmoPass()
-    {
-        mGizmoPass = GizmoPass::create(mContext, mSwapchain, details::kFramesInFlight);
-    }
-
-    void Engine::CreateOutlinePass()
-    {
-        mOutlinePass = OutlinePass::create(
-            mContext,
-            mSwapchain,
-            details::kFramesInFlight
-        );
-    }
-
-    void Engine::CreateFrameResources()
-    {
-        for (uint32_t i{}; i < details::kFramesInFlight; ++i)
-            mFrames[i] = FrameData::create(
-                mContext,
-                mSwapchain,
-                mViewManager.GetSceneView(i),
-                mMainPass,
-                mSkyboxPass,
-                mGizmoPass,
-                mComputePicker,
-                mOutlinePass,
-                mComputeCulling.GetCuller(),
-                mComputeCulling.GetCompactor(),
-                mShadowRenderer.GetShadowPass(),
-                mShadowRenderer.GetDirectionalShadowMap(),
-                mShadowRenderer.GetPointShadowMap(),
-                mTextureRegistry
-            );
-
-    }
-
     void Engine::CreateTransferManager()
     {
         mTransferManager = TransferManager::create();
@@ -537,11 +473,6 @@ namespace kailux
         ResetTextureDescriptors(textureSlots);
     }
 
-    void Engine::CreateComputePicker()
-    {
-        mComputePicker = ComputePicker::create(mContext, details::kFramesInFlight);
-    }
-
     void Engine::CheckRuntimePresentSupport() const
     {
         constexpr vk::FormatFeatureFlags kRequired{
@@ -603,13 +534,13 @@ namespace kailux
 
     void Engine::Render(Scene &scene, const Window &window)
     {
-        if (!mShadowRenderer.TryUpdateShadowMaps(scene.GetGraphicsSettings()))
+        if (!mFrameRenderer.TryUpdateShadowMaps(scene.GetGraphicsSettings()))
             mOnWarningLog("Insufficient GPU memory for the requested shadow maps. Kept the previous resolutions.");
 
         auto &frame{mFrames[mCurrentFrame]};
         frame.Reset(mContext);
         if (IsEditor())
-            mFrameDataUpdater.ReadOutputBuffers(frame);
+            mFrameRenderer.ReadOutputBuffers(frame);
 
         const auto acquired{mSwapchain.Acquire()};
         if (!acquired)
@@ -620,52 +551,10 @@ namespace kailux
 
         mViewManager.Update(mCurrentFrame);
 
-        const auto &sceneView{mViewManager.GetSceneView(mCurrentFrame)};
-        const auto sceneExtent{sceneView.GetVkExtent()};
-        const auto sceneCamera{IsEditor() ? scene.GetSceneCamera() : entt::null};
-        const auto simulationCamera{mViewManager.IsSimulationViewActive() ? scene.GetPrimaryCamera() : entt::null};
+        const auto renderFinishedSemaphore{mSwapchain.GetPresentSemaphore(acquired->imageIndex)};
+        mFrameRenderer.Record(scene, mCurrentFrame, acquired->imageIndex, mSpecification);
 
-        const auto renderFinishedSemaphore = mSwapchain.GetPresentSemaphore(acquired->imageIndex); {
-            KAILUX_PROFILE_CPU(CpuSection::RenderRecord);
-            CommandRecorder recorder(frame.GetCommandBuffer());
-            KAILUX_PROFILE_GPU_FRAME(recorder.GetCommandBuffer(), mCurrentFrame);
-
-            mShadowRenderer.UpdateView(scene, details::kSceneViewCameraIndex, sceneCamera, sceneView.GetExtent());
-            mShadowRenderer.UpdateView(
-                scene,
-                details::kSimulationViewCameraIndex,
-                simulationCamera,
-                mViewManager.GetSimulationView(mCurrentFrame).GetExtent()
-            );
-
-            mFrameDataUpdater.Update(scene, frame, sceneView, mViewManager.GetSimulationView(mCurrentFrame), recorder);
-            if (IsEditor())
-                mComputeCulling.Execute(
-                    scene,
-                    frame,
-                    recorder,
-                    sceneCamera,
-                    sceneExtent,
-                    CullingPreset::SceneView
-                    );
-
-            {
-                KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::Particles);
-                mParticleSystem.Simulate(recorder, mCurrentFrame);
-            }
-
-            mShadowRenderer.Record(frame, recorder);
-
-            if (IsEditor())
-            {
-                RenderScenePass(frame, recorder, sceneView);
-                RecordEditorPasses(scene, frame, recorder, sceneView, acquired->imageIndex);
-            }
-            else
-                RecordRuntimePresent(scene, frame, recorder, acquired->imageIndex);
-        }
-
-        Submit(mFrames[mCurrentFrame], acquired->imageAvailableSemaphore, renderFinishedSemaphore);
+        Submit(frame, acquired->imageAvailableSemaphore, renderFinishedSemaphore);
 
         if (UsesImGui())
             mImGuiBackend.UpdatePlatform();
@@ -752,17 +641,17 @@ namespace kailux
 
     void Engine::SetSceneViewportMousePos(uint32_t x, uint32_t y)
     {
-        mSceneViewportMousePos = {x, y};
+        mFrameRenderer.SetSceneViewportMousePos(x, y);
     }
 
     void Engine::SetSelectedEntity(uint32_t entity)
     {
-        mOutlineInfo.id = entity;
+        mFrameRenderer.SetSelectedEntity(entity);
     }
 
     uint32_t Engine::GetPickedEntity() const
     {
-        return mFrameDataUpdater.GetPickedEntity();
+        return mFrameRenderer.GetPickedEntity();
     }
 
     void Engine::UpdateBodyType(BodyHandle handle, PhysicsBodyType type)
@@ -925,427 +814,6 @@ namespace kailux
             mAssetPipeline.GetPendingQueue().Push(std::move(pending));
         });
         return entity;
-    }
-
-    void Engine::RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const
-    {
-        const auto cmd = recorder.GetCommandBuffer();
-        mMainPass.Bind(cmd, writeIds);
-        mMeshRegistry.Bind(recorder.GetCommandBuffer());
-        frame.GetMeshDescriptorSet().Bind(mMainPass.GetPipeline(), cmd);
-        mMainPass.Push<uint32_t>(recorder.GetCommandBuffer(), cameraIndex);
-
-        recorder.DrawIndexedIndirectCount(
-            frame.GetIndirectBuffer(),
-            frame.GetCullerCountBuffer(),
-            details::kMaxMeshes
-        );
-    }
-
-    void Engine::RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const
-    {
-        const auto cmd = recorder.GetCommandBuffer();
-        mSkyboxPass.Bind(cmd, multisampled);
-        frame.GetSkyboxDescriptorSet().Bind(mSkyboxPass.GetPipeline(), cmd);
-        mSkyboxPass.Push<uint32_t>(recorder.GetCommandBuffer(), cameraIndex);
-
-        auto cubeView = mMeshRegistry.View(mMeshRegistry.GetBuiltins().cube);
-        cmd.drawIndexed(
-            cubeView.indexCount,
-            1,
-            cubeView.firstIndex,
-            cubeView.vertexOffset,
-            0
-        );
-    }
-
-    void Engine::RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::Gizmos);
-        const auto cmd = recorder.GetCommandBuffer();
-        mGizmoPass.Bind(cmd);
-        mGizmoRegistry.Bind(cmd);
-        frame.GetGizmoDescriptorSet().Bind(mGizmoPass.GetPipeline(), cmd);
-
-        const auto draw{
-            [&](GizmoHandle handle, const glm::vec3 &position, float scale, const glm::vec4 &color)
-            {
-                auto gizmoView = mGizmoRegistry.View(handle);
-
-                const graphics_pass_push_constants::Gizmo pc{
-                    glm::vec4(position, scale),
-                    color,
-                    0
-                };
-
-                mGizmoPass.Push(cmd, pc);
-
-                KAILUX_PROFILE_GPU_DRAWS(GpuSection::Gizmos, 1);
-                cmd.drawIndexed(
-                    gizmoView.indexCount,
-                    1,
-                    gizmoView.firstIndex,
-                    gizmoView.vertexOffset,
-                    0
-                );
-            }
-        };
-
-        const auto& registry{scene.GetEntityRegistry()};
-        const auto view{registry.view<GizmoComponent, WorldTransform>()};
-        view.each([&](const auto& component, const auto& world)
-        {
-            draw(component.handle, world.GetPosition(), component.scale, component.color);
-        });
-    }
-
-    void Engine::RecordImGuiData(Scene &scene, const FrameData &frame)
-    {
-        auto format = mSwapchain.GetFormat();
-        auto inheritanceInfo = vk::CommandBufferInheritanceRenderingInfo(
-            {},
-            {},
-            1,
-            &format,
-            vk::Format::eUndefined,
-            vk::Format::eUndefined,
-            vk::SampleCountFlagBits::e1
-        );
-
-        mImGuiBackend.BeginFrame();
-        if (mOnImGuiRender)
-            mOnImGuiRender(scene);
-        mImGuiBackend.EndFrame();
-        KAILUX_PROFILE_GPU_DRAWS(GpuSection::ImGui, profiling::imgui_draw_count());
-
-        CommandRecorder recorder(frame.GetImGuiCommandBuffer(), inheritanceInfo);
-        mImGuiBackend.RecordDrawData(recorder.GetCommandBuffer());
-    }
-
-    void Engine::RecordPicker(const FrameData &frame, const CommandRecorder &recorder) const
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::Picker);
-        const auto cmd = recorder.GetCommandBuffer();
-        mComputePicker.Bind(cmd);
-        frame.GetPickerDescriptorSet().Bind(mComputePicker.GetPipeline(), cmd);
-        mComputePicker.Push(cmd, mSceneViewportMousePos);
-        mComputePicker.Execute(
-            cmd,
-            {1, 1, 1}
-        );
-    }
-
-    void Engine::RecordOutline(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder)
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::Outline);
-        const auto cmd = recorder.GetCommandBuffer();
-        mOutlinePass.Bind(cmd);
-        frame.GetOutlineDescriptorSet().Bind(mOutlinePass.GetPipeline(), cmd);
-        mOutlineInfo.color = {scene.GetGraphicsSettings().outlineColor, 0.f};
-        mOutlinePass.Push(cmd, mOutlineInfo);
-        cmd.draw(3, 1, 0, 0);
-        KAILUX_PROFILE_GPU_DRAWS(GpuSection::Outline, 1);
-    }
-
-    void Engine::RenderSimulationView(const Scene &scene, const FrameData &frame, CommandRecorder &recorder)
-    {
-        const auto primaryCamera{scene.GetPrimaryCamera()};
-        if (primaryCamera == entt::null)
-            return;
-
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::SimulationView);
-
-        const auto& simulationView{mViewManager.GetSimulationView(mCurrentFrame)};
-
-        const vk::Extent2D extent{
-            static_cast<uint32_t>(simulationView.GetExtent().x),
-            static_cast<uint32_t>(simulationView.GetExtent().y)
-        };
-
-        recorder.BufferMemoryBarriers(frame.GetIndirectReadToWriteBarriers());
-        mComputeCulling.Execute(scene, frame, recorder, primaryCamera, extent, CullingPreset::SimulationView);
-
-        render_transitions::for_simulation_pass(simulationView, recorder);
-
-        const std::array attachments{
-            ColorAttachmentInfo{
-                simulationView.GetColorTexture().GetImageView(),
-                simulationView.GetResolveView(),
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::AttachmentLoadOp::eClear,
-                vk::AttachmentStoreOp::eStore,
-                vk::ClearColorValue{std::array{0.f, 0.f, 0.f, 1.f}},
-                simulationView.IsMultisampled()
-                    ? vk::ResolveModeFlagBits::eAverage
-                    : vk::ResolveModeFlagBits::eNone
-            }
-        };
-
-        recorder.BeginRendering({
-            attachments,
-            extent,
-            simulationView.GetDepthTexture().GetImageView(),
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::AttachmentLoadOp::eClear
-        });
-
-        recorder.SetViewport(extent);
-        recorder.SetScissor(extent);
-
-        RecordMeshData(frame, recorder, details::kSimulationViewCameraIndex, false);
-        RecordSkybox(frame, recorder, details::kSimulationViewCameraIndex, simulationView.IsMultisampled());
-        mParticleSystem.Draw(
-            recorder.GetCommandBuffer(),
-            mCurrentFrame,
-            details::kSimulationViewCameraIndex,
-            simulationView.IsMultisampled()
-        );
-        KAILUX_PROFILE_GPU_DRAWS(GpuSection::SimulationView, 1);
-
-        recorder.EndRendering();
-
-        recorder.ApplyImageBarrier({
-            simulationView.GetPresentedTexture().GetImage(),
-            vk::ImageLayout::eColorAttachmentOptimal,
-            vk::ImageLayout::eShaderReadOnlyOptimal,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits2::eFragmentShader,
-            vk::AccessFlagBits2::eColorAttachmentWrite,
-            vk::AccessFlagBits2::eShaderRead
-        });
-    }
-
-    void Engine::RecordEditorPasses(Scene &scene, FrameData &frame, CommandRecorder &recorder, const RenderTarget &sceneView,
-                                    uint32_t imageIndex)
-    {
-        const auto sceneExtent{sceneView.GetVkExtent()};
-        render_transitions::for_gizmo_pass(sceneView, recorder);
-        const std::array gizmoAttachments{
-            ColorAttachmentInfo(
-                sceneView.GetColorTexture().GetImageView(),
-                sceneView.GetResolveView(),
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::AttachmentLoadOp::eLoad,
-                vk::AttachmentStoreOp::eStore,
-                {},
-                sceneView.IsMultisampled()
-                    ? vk::ResolveModeFlagBits::eAverage
-                    : vk::ResolveModeFlagBits::eNone
-            ),
-            ColorAttachmentInfo(
-                sceneView.GetIdTexture().GetImageView(),
-                {},
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::AttachmentLoadOp::eLoad,
-                vk::AttachmentStoreOp::eStore,
-                {}
-            )
-        };
-        recorder.BeginRendering({
-            gizmoAttachments,
-            sceneExtent,
-            sceneView.GetDepthTexture().GetImageView(),
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::AttachmentLoadOp::eLoad,
-            {}
-        });
-
-        RecordGizmos(scene, frame, recorder);
-        recorder.EndRendering();
-
-        const auto swapchainImage{mSwapchain.GetImage(imageIndex)};
-        render_transitions::for_outline_pass(sceneView, recorder, swapchainImage);
-        const std::array outlineAttachment{
-            ColorAttachmentInfo(
-                sceneView.GetPresentedTexture().GetImageView(),
-                {},
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::AttachmentLoadOp::eLoad,
-                vk::AttachmentStoreOp::eStore,
-                {}
-            )
-        };
-        recorder.BeginRendering({
-            outlineAttachment,
-            sceneExtent,
-            {},
-            vk::ImageLayout::eUndefined,
-            {}
-        });
-
-        RecordOutline(scene, frame, recorder);
-        recorder.EndRendering();
-
-        render_transitions::for_picker_and_post_process(sceneView, recorder);
-        RecordPicker(frame, recorder);
-
-        const std::array pickerMemBarrier{frame.GetPickerBufferMemoryBarrier()};
-        recorder.BufferMemoryBarriers(pickerMemBarrier);
-        const auto simulationExtent{mViewManager.GetSimulationView(mCurrentFrame).GetExtent()};
-        if (mViewManager.IsSimulationViewActive() && simulationExtent.x > 0 && simulationExtent.y > 0)
-            RenderSimulationView(scene, frame, recorder);
-
-        RecordImGuiPass(scene, frame, recorder, imageIndex);
-        render_transitions::for_present(recorder, swapchainImage);
-    }
-
-    void Engine::RecordRuntimePresent(Scene &scene, const FrameData &frame, CommandRecorder &recorder, uint32_t imageIndex)
-    {
-        const auto& simulationView{mViewManager.GetSimulationView(mCurrentFrame)};
-        const bool hasView{
-            scene.GetPrimaryCamera() != entt::null &&
-            simulationView.GetExtent().x > 0 &&
-            simulationView.GetExtent().y > 0
-        };
-
-        if (hasView)
-            RenderSimulationView(scene, frame, recorder);
-
-        const auto swapchainImage{mSwapchain.GetImage(imageIndex)};
-        const bool overlay{UsesImGui()};
-        {
-            KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::Blit);
-            render_transitions::for_blit(simulationView, recorder, swapchainImage, hasView);
-            if (hasView)
-            {
-                const auto sourceExtent{simulationView.GetVkExtent()};
-                const auto targetExtent{mSwapchain.GetExtent()};
-                constexpr vk::ImageSubresourceLayers kColorLayer{vk::ImageAspectFlagBits::eColor, 0, 0, 1};
-                const vk::ImageBlit2 region{
-                    kColorLayer,
-                    std::array{
-                        vk::Offset3D{0, 0, 0},
-                        vk::Offset3D{static_cast<int32_t>(sourceExtent.width), static_cast<int32_t>(sourceExtent.height), 1}
-                    },
-                    kColorLayer,
-                    std::array{
-                        vk::Offset3D{0, 0, 0},
-                        vk::Offset3D{static_cast<int32_t>(targetExtent.width), static_cast<int32_t>(targetExtent.height), 1}
-                    }
-                };
-                const bool sameSize{
-                    sourceExtent.width == targetExtent.width &&
-                    sourceExtent.height == targetExtent.height
-                };
-                const vk::BlitImageInfo2 blitInfo{
-                    simulationView.GetPresentedTexture().GetImage(),
-                    vk::ImageLayout::eTransferSrcOptimal,
-                    swapchainImage,
-                    vk::ImageLayout::eTransferDstOptimal,
-                    1,
-                    &region,
-                    sameSize ? vk::Filter::eNearest : vk::Filter::eLinear
-                };
-                recorder.GetCommandBuffer().blitImage2(blitInfo);
-            }
-            else
-            {
-                constexpr vk::ClearColorValue kBlack{std::array{0.f, 0.f, 0.f, 1.f}};
-                constexpr vk::ImageSubresourceRange kColorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
-                recorder.GetCommandBuffer().clearColorImage(
-                    swapchainImage,
-                    vk::ImageLayout::eTransferDstOptimal,
-                    kBlack,
-                    kColorRange
-                );
-            }
-
-            render_transitions::after_blit(recorder, swapchainImage, overlay);
-        }
-        if (overlay)
-        {
-            RecordImGuiPass(scene, frame, recorder, imageIndex);
-            render_transitions::for_present(recorder, swapchainImage);
-        }
-    }
-
-    void Engine::RenderScenePass(const FrameData &frame, CommandRecorder &recorder, const RenderTarget &sceneView)
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::ScenePass);
-        const auto sceneExtent{sceneView.GetVkExtent()};
-
-        render_transitions::for_main_pass(sceneView, recorder);
-
-        constexpr vk::ClearColorValue clearColor(std::array{0u, 0u, 0u, 0u});
-        constexpr vk::ClearColorValue idClear(std::array{~0u, ~0u, ~0u, ~0u});
-
-        const std::array mainAndPickerAttachments{
-            ColorAttachmentInfo(
-                sceneView.GetColorTexture().GetImageView(),
-                sceneView.GetResolveView(),
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::AttachmentLoadOp::eClear,
-                vk::AttachmentStoreOp::eStore,
-                clearColor,
-                sceneView.IsMultisampled()
-                    ? vk::ResolveModeFlagBits::eAverage
-                    : vk::ResolveModeFlagBits::eNone
-            ),
-            ColorAttachmentInfo(
-                sceneView.GetIdTexture().GetImageView(),
-                sceneView.IsMultisampled()
-                    ? sceneView.GetResolvedIdTexture().GetImageView()
-                    : vk::ImageView{},
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::AttachmentLoadOp::eClear,
-                sceneView.IsMultisampled()
-                    ? vk::AttachmentStoreOp::eDontCare
-                    : vk::AttachmentStoreOp::eStore,
-                idClear,
-                sceneView.IsMultisampled()
-                    ? vk::ResolveModeFlagBits::eSampleZero
-                    : vk::ResolveModeFlagBits::eNone
-            )
-        };
-        recorder.BeginRendering({
-            mainAndPickerAttachments,
-            sceneExtent,
-            sceneView.GetDepthTexture().GetImageView(),
-            vk::ImageLayout::eDepthAttachmentOptimal,
-            vk::AttachmentLoadOp::eClear,
-            {}
-        });
-
-        recorder.SetViewport(sceneExtent);
-        recorder.SetScissor(sceneExtent);
-
-        RecordMeshData(frame, recorder, details::kSceneViewCameraIndex, true);
-        RecordSkybox(frame, recorder, details::kSceneViewCameraIndex, sceneView.IsMultisampled());
-        mParticleSystem.Draw(
-            recorder.GetCommandBuffer(),
-            mCurrentFrame,
-            details::kSceneViewCameraIndex,
-            sceneView.IsMultisampled()
-        );
-        KAILUX_PROFILE_GPU_DRAWS(GpuSection::ScenePass, 1);
-
-        recorder.EndRendering();
-    }
-
-    void Engine::RecordImGuiPass(Scene &scene, const FrameData &frame, CommandRecorder &recorder, uint32_t imageIndex)
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::ImGui);
-        const std::array imguiOverlay{
-            ColorAttachmentInfo
-            (mSwapchain.GetImageView(imageIndex),
-             {},
-             vk::ImageLayout::eColorAttachmentOptimal,
-             vk::AttachmentLoadOp::eLoad,
-             vk::AttachmentStoreOp::eStore,
-             vk::ClearColorValue{std::array{0.f, 0.f, 0.f, 1.f}}
-            )
-        };
-        recorder.BeginRendering({
-            imguiOverlay,
-            mSwapchain.GetExtent(),
-            {},
-            vk::ImageLayout::eUndefined,
-            vk::AttachmentLoadOp::eClear,
-            vk::RenderingFlagBits::eContentsSecondaryCommandBuffers
-        });
-        RecordImGuiData(scene, frame);
-        recorder.GetCommandBuffer().executeCommands(frame.GetImGuiCommandBuffer());
-        recorder.EndRendering();
     }
 
     void Engine::Update(Scene &scene, float deltaTime)
