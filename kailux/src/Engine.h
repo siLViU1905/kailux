@@ -26,13 +26,13 @@
 #include "DeferredResourceEraser.h"
 #include "EngineSpecification.h"
 #include "RenderTarget.h"
-#include "ResizeDebouncer.h"
 #include "audio/AudioSystem.h"
 #include "camera/CameraController.h"
 #include "components/gpu/CameraData.h"
 #include "gizmo/GizmoRegistry.h"
 #include "passes/GizmoPass.h"
 #include "particles/ParticleSystem.h"
+#include "rendering/ViewManager.h"
 #include "scripting/ScriptSystem.h"
 #include "shadow/DirectionalShadowSet.h"
 #include "shadow/PointShadowSet.h"
@@ -202,9 +202,6 @@ namespace kailux
         ShadowMap CreatePointShadowMap(uint32_t resolution) const;
         void UpdateShadowMaps(GraphicsSettings &graphics);
 
-        void CreateSceneViews();
-        void AcquireViewTextureIds();
-
         void CheckRuntimePresentSupport() const;
 
         bool IsEditor() const;
@@ -248,19 +245,6 @@ namespace kailux
             CullingPreset preset
         ) const;
 
-        void ResizeSceneView(glm::ivec2 extent);
-        void ResizeSimulationView(glm::ivec2 extent);
-        void RetireViews();
-
-        decltype(auto) GetCurrentSimulationView(this auto&& self)
-        {
-            return (self.mSimulationViews[self.mCurrentFrame]);
-        }
-
-        static constexpr float kMinRenderScale{0.25f};
-
-        static glm::ivec2 apply_scale(glm::ivec2 extent, float scale);
-
         EngineSpecification                        mSpecification;
         Context                                    mContext;
         Swapchain                                  mSwapchain;
@@ -291,18 +275,7 @@ namespace kailux
         OnLoadSceneRequest                         mOnLoadSceneRequest;
         OnImGuiRender                              mOnImGuiRender;
 
-        std::array<RenderTarget, details::kFramesInFlight> mSceneViews;
-        std::array<RenderTarget, details::kFramesInFlight> mSimulationViews;
-        std::vector<RenderTarget>                          mRetiredViews;
-        ResizeDebouncer<>                                  mSceneResize;
-        ResizeDebouncer<>                                  mSimulationResize;
-        bool                                               mSimulationViewActive{};
-
-        glm::ivec2 mSceneViewExtent{};
-        float      mRenderScale{1.f};
-
-        static constexpr auto   kSceneSamples{vk::SampleCountFlagBits::e1};
-        vk::SampleCountFlagBits mSimulationSamples{vk::SampleCountFlagBits::e1};
+        ViewManager                                mViewManager;
 
         compute_pass_push_constants::MouseCords     mSceneViewportMousePos;
         graphics_pass_push_constants::Outline       mOutlineInfo;

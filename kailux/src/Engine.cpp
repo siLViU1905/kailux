@@ -39,6 +39,7 @@ namespace kailux
                        mAudioSystem(mAudioRegistry),
                        mMaterialTextureSystem(mContext, mTextureRegistry, mTransferManager, mFrames, mDeferredResourceEraser),
                        mCurrentFrame(0),
+                       mViewManager(mContext, mSwapchain, mFrames),
                        mOutlineInfo(),
                        mPickedEntity(~0u),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
@@ -52,8 +53,6 @@ namespace kailux
         mSpecification = specification;
         if (mSpecification.renderMode == RenderMode::Editor)
             mSpecification.useImgui = true;
-        else
-            mSimulationViewActive = true;
 
         CreateRenderingContext(window);
         if (!IsEditor())
@@ -77,7 +76,7 @@ namespace kailux
         mDirectionalShadowMap = CreateDirectionalShadowMap(details::kShadowMapResolution);
         mPointShadowMap = CreatePointShadowMap(details::kPointShadowResolution);
 
-        CreateSceneViews();
+        mViewManager.CreateViews(mSpecification.renderMode);
         CreateFrameResources();
 
         SeedDefaultTextures();
@@ -85,7 +84,7 @@ namespace kailux
         if (UsesImGui())
             CreateImGui(window);
         if (IsEditor())
-            AcquireViewTextureIds();
+            mViewManager.AcquireViewTextureIds();
 
         ConfigureAssetPipeline();
         ConfigureMaterialTextureSystem();
@@ -121,24 +120,23 @@ namespace kailux
 
     CameraData Engine::GetCameraData(Scene& scene) const
     {
-        const auto &sceneView{mSceneViews[mCurrentFrame]};
+        const auto &sceneView{mViewManager.GetSceneView(mCurrentFrame)};
         return build_camera_data(scene, scene.GetSceneCamera(), sceneView.GetExtent());
     }
 
     void Engine::SetSceneViewExtent(glm::ivec2 extent)
     {
-        mSceneViewExtent = extent;
-        mSceneResize.Request(apply_scale(extent, mRenderScale));
+        mViewManager.SetSceneViewExtent(extent);
     }
 
     void Engine::SetSimulationViewExtent(glm::ivec2 extent)
     {
-       mSimulationResize.Request(extent);
+        mViewManager.SetSimulationViewExtent(extent);
     }
 
     void Engine::SetSimulationViewActive(bool active)
     {
-        mSimulationViewActive = active;
+        mViewManager.SetSimulationViewActive(active);
     }
 
     void Engine::SetControlledCamera(entt::entity camera, InputSource source)
@@ -272,17 +270,17 @@ namespace kailux
 
     ImTextureID Engine::GetSceneTextureId() const
     {
-        return mSceneViews[mCurrentFrame].GetTextureId();
+        return mViewManager.GetSceneView(mCurrentFrame).GetTextureId();
     }
 
     glm::ivec2 Engine::GetSceneViewExtent() const
     {
-        return mSceneViewExtent;
+        return mViewManager.GetSceneViewExtent();
     }
 
     ImTextureID Engine::GetSimulationTextureId() const
     {
-        return GetCurrentSimulationView().GetTextureId();
+        return mViewManager.GetSimulationView(mCurrentFrame).GetTextureId();
     }
 
     void Engine::OnEvent(Scene &scene, const Event &event, Window &window)
@@ -310,8 +308,7 @@ namespace kailux
     void Engine::CreateRenderingContext(Window &window)
     {
         mContext = Context::create(window);
-        mSimulationSamples = mContext.GetMaxUsableSampleCount();
-        mSwapchain = Swapchain::create(window, mContext, kSceneSamples);
+        mSwapchain = Swapchain::create(window, mContext, ViewManager::kSceneSamples);
     }
 
     void Engine::CreateMainPass()
@@ -361,7 +358,7 @@ namespace kailux
             mFrames[i] = FrameData::create(
                 mContext,
                 mSwapchain,
-                mSceneViews[i],
+                mViewManager.GetSceneView(i),
                 mMainPass,
                 mSkyboxPass,
                 mGizmoPass,
@@ -489,7 +486,7 @@ namespace kailux
 
     void Engine::CreateImGui(Window &window)
     {
-        mImGuiBackend = ImGuiBackend::create(window, mContext, mSwapchain, kSceneSamples);
+        mImGuiBackend = ImGuiBackend::create(window, mContext, mSwapchain, ViewManager::kSceneSamples);
     }
 
     void Engine::SeedDefaultTextures()
@@ -634,48 +631,6 @@ namespace kailux
             frame.RebindShadowMaps(mContext, mDirectionalShadowMap, mPointShadowMap);
     }
 
-    void Engine::CreateSceneViews()
-    {
-        const glm::ivec2 initialExtent{
-            static_cast<int>(mSwapchain.GetExtent().width),
-            static_cast<int>(mSwapchain.GetExtent().height)
-        };
-
-        const auto sceneViewExtent{IsEditor() ? initialExtent : glm::ivec2{1, 1}};
-
-        for (auto &view : mSceneViews)
-            view = RenderTarget::create(mContext, {
-                mSwapchain.GetFormat(),
-                mSwapchain.GetDepthFormat(),
-                sceneViewExtent,
-                kSceneSamples,
-                true
-            });
-
-        mSceneViewExtent = sceneViewExtent;
-
-        for (auto &view: mSimulationViews)
-            view = RenderTarget::create(mContext,
-                                        {
-                                            mSwapchain.GetFormat(),
-                                            mSwapchain.GetDepthFormat(),
-                                            initialExtent,
-                                            mSimulationSamples,
-                                            false
-                                        });
-    }
-
-    void Engine::AcquireViewTextureIds()
-    {
-        for (auto &view : mSceneViews)
-            view.SetTextureId(
-                ImGuiBackend::get_texture_id_from_texture(view.GetPresentedTexture()));
-
-        for (auto &view : mSimulationViews)
-            view.SetTextureId(
-                ImGuiBackend::get_texture_id_from_texture(view.GetPresentedTexture()));
-    }
-
     void Engine::CheckRuntimePresentSupport() const
     {
         constexpr vk::FormatFeatureFlags kRequired{
@@ -740,8 +695,6 @@ namespace kailux
         UpdateShadowMaps(scene.GetGraphicsSettings());
 
         auto &frame{mFrames[mCurrentFrame]};
-        const auto &sceneView{mSceneViews[mCurrentFrame]};
-
         frame.Reset(mContext);
         if (IsEditor())
             ReadOutputBuffers(frame);
@@ -753,45 +706,26 @@ namespace kailux
             return;
         }
 
-        if (!IsEditor())
-            SetSimulationViewExtent(apply_scale({
-                                                    static_cast<int>(mSwapchain.GetExtent().width),
-                                                    static_cast<int>(mSwapchain.GetExtent().height)
-                                                },
-                                                mRenderScale
-                )
-            );
+        mViewManager.Update(mCurrentFrame);
 
-        if (const auto extent{mSceneResize.Poll(sceneView.GetExtent())})
-            ResizeSceneView(*extent);
-
-        if (mSimulationViewActive)
-            if (const auto extent{mSimulationResize.Poll(GetCurrentSimulationView().GetExtent())})
-                ResizeSimulationView(*extent);
-
+        const auto &sceneView{mViewManager.GetSceneView(mCurrentFrame)};
         const auto sceneExtent{sceneView.GetVkExtent()};
         const auto sceneCamera{IsEditor() ? scene.GetSceneCamera() : entt::null};
+        const auto simulationCamera{mViewManager.IsSimulationViewActive() ? scene.GetPrimaryCamera() : entt::null};
 
         const auto renderFinishedSemaphore = mSwapchain.GetPresentSemaphore(acquired->imageIndex); {
             KAILUX_PROFILE_CPU(CpuSection::RenderRecord);
             CommandRecorder recorder(frame.GetCommandBuffer());
             KAILUX_PROFILE_GPU_FRAME(recorder.GetCommandBuffer(), mCurrentFrame);
 
-            mDirectionalShadowSets[details::kSceneViewCameraIndex].Update(
-               scene,
-               sceneCamera,
-               mSceneViews[mCurrentFrame].GetExtent()
-               );
+            mDirectionalShadowSets[details::kSceneViewCameraIndex].Update(scene, sceneCamera, sceneView.GetExtent());
             mDirectionalShadowSets[details::kSimulationViewCameraIndex].Update(
                 scene,
-                mSimulationViewActive ? scene.GetPrimaryCamera() : entt::null,
-                GetCurrentSimulationView().GetExtent()
+                simulationCamera,
+                mViewManager.GetSimulationView(mCurrentFrame).GetExtent()
             );
             mPointShadowSets[details::kSceneViewCameraIndex].Update(scene, sceneCamera);
-            mPointShadowSets[details::kSimulationViewCameraIndex].Update(
-                scene,
-                mSimulationViewActive ? scene.GetPrimaryCamera() : entt::null
-            );
+            mPointShadowSets[details::kSimulationViewCameraIndex].Update(scene, simulationCamera);
 
             UpdateFrameBuffers(scene, frame, sceneView, recorder);
             if (IsEditor())
@@ -836,7 +770,7 @@ namespace kailux
         if (!mSwapchain.Present(mContext, acquired->imageIndex, renderFinishedSemaphore))
             RecreateSwapchainResources(window);
 
-        RetireViews();
+        mViewManager.RetireViews();
 
         mCurrentFrame = (mCurrentFrame + 1) % details::kFramesInFlight;
     }
@@ -1179,80 +1113,6 @@ namespace kailux
             );
     }
 
-    void Engine::ResizeSceneView(glm::ivec2 extent)
-    {
-        if (extent.x <= 0 || extent.y <= 0)
-            return;
-
-        WaitIdle();
-
-        for (auto &view : mSceneViews)
-        {
-            if (view.GetTextureId())
-                mRetiredViews.push_back(std::move(view));
-
-            view = RenderTarget::create(mContext, {
-                mSwapchain.GetFormat(),
-                mSwapchain.GetDepthFormat(),
-                extent,
-                kSceneSamples,
-                true
-            });
-            if (IsEditor())
-                view.SetTextureId(
-                    ImGuiBackend::get_texture_id_from_texture(view.GetPresentedTexture()));
-        }
-
-        for (uint32_t i{}; i < details::kFramesInFlight; ++i)
-            mFrames[i].RebindSceneViewTextures(mContext, mSceneViews[i]);
-    }
-
-    void Engine::ResizeSimulationView(glm::ivec2 extent)
-    {
-        if (extent.x <= 0 || extent.y <= 0)
-            return;
-
-        WaitIdle();
-
-        for (auto &view : mSimulationViews)
-        {
-            if (view.GetTextureId())
-                mRetiredViews.push_back(std::move(view));
-
-            view = RenderTarget::create(mContext, {
-                    mSwapchain.GetFormat(),
-                    mSwapchain.GetDepthFormat(),
-                    extent,
-                    mSimulationSamples,
-                    false
-                });
-
-            if (IsEditor())
-                view.SetTextureId(
-                    ImGuiBackend::get_texture_id_from_texture(view.GetPresentedTexture()));
-        }
-    }
-
-    void Engine::RetireViews()
-    {
-        if (mRetiredViews.empty())
-            return;
-
-        WaitIdle();
-        for (auto &view : mRetiredViews)
-            if (view.GetTextureId())
-                ImGuiBackend::remove_texture(view.GetTextureId());
-        mRetiredViews.clear();
-    }
-
-    glm::ivec2 Engine::apply_scale(glm::ivec2 extent, float scale)
-    {
-        return {
-            std::max(1, static_cast<int>(std::lround(extent.x * scale))),
-            std::max(1, static_cast<int>(std::lround(extent.y * scale)))
-        };
-    }
-
     void Engine::RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const
     {
         const auto cmd = recorder.GetCommandBuffer();
@@ -1478,7 +1338,7 @@ namespace kailux
 
         KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::SimulationView);
 
-        const auto& simulationView{GetCurrentSimulationView()};
+        const auto& simulationView{mViewManager.GetSimulationView(mCurrentFrame)};
 
         const vk::Extent2D extent{
             static_cast<uint32_t>(simulationView.GetExtent().x),
@@ -1604,10 +1464,8 @@ namespace kailux
 
         const std::array pickerMemBarrier{frame.GetPickerBufferMemoryBarrier()};
         recorder.BufferMemoryBarriers(pickerMemBarrier);
-        if (mSimulationViewActive &&
-            GetCurrentSimulationView().GetExtent().x > 0 &&
-            GetCurrentSimulationView().GetExtent().y > 0
-        )
+        const auto simulationExtent{mViewManager.GetSimulationView(mCurrentFrame).GetExtent()};
+        if (mViewManager.IsSimulationViewActive() && simulationExtent.x > 0 && simulationExtent.y > 0)
             RenderSimulationView(scene, frame, recorder);
 
         RecordImGuiPass(scene, frame, recorder, imageIndex);
@@ -1616,7 +1474,7 @@ namespace kailux
 
     void Engine::RecordRuntimePresent(Scene &scene, const FrameData &frame, CommandRecorder &recorder, uint32_t imageIndex)
     {
-        const auto& simulationView{GetCurrentSimulationView()};
+        const auto& simulationView{mViewManager.GetSimulationView(mCurrentFrame)};
         const bool hasView{
             scene.GetPrimaryCamera() != entt::null &&
             simulationView.GetExtent().x > 0 &&
@@ -1844,7 +1702,7 @@ namespace kailux
     void Engine::UpdateCameraBuffer(const Scene &scene, FrameData &frame, const RenderTarget &sceneView) const
     {
         const auto sceneExtent{sceneView.GetExtent()};
-        const auto& simulationView{GetCurrentSimulationView()};
+        const auto& simulationView{mViewManager.GetSimulationView(mCurrentFrame)};
 
         const auto simulationExtent{
             (simulationView.GetExtent().x > 0 && simulationView.GetExtent().y > 0)
@@ -1964,7 +1822,7 @@ namespace kailux
 
     void Engine::RecreateSwapchainResources(const Window &window)
     {
-        mSwapchain.Recreate(window, mContext, kSceneSamples);
+        mSwapchain.Recreate(window, mContext, ViewManager::kSceneSamples);
     }
 
     bool Engine::AddPhysicsToEntity(Scene& scene, entt::entity entity, PhysicsCreationOptions options)
@@ -2084,13 +1942,7 @@ namespace kailux
 
     void Engine::SetRenderScale(float scale)
     {
-        scale = std::clamp(scale, kMinRenderScale, 1.f);
-        if (std::abs(scale - mRenderScale) < 1e-4f)
-            return;
-
-        mRenderScale = scale;
-
-        mSceneResize.Request(apply_scale(mSceneViewExtent, mRenderScale));
+        mViewManager.SetRenderScale(scale);
     }
 
     void Engine::SetThreadDispatcher(ThreadDispatcher &dispatcher)
