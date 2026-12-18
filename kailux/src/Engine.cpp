@@ -1,7 +1,6 @@
 #include "Engine.h"
 
 #include <fstream>
-#include <unordered_set>
 #include <magic_enum/magic_enum.hpp>
 
 #include "window/Window.h"
@@ -13,23 +12,19 @@
 #include "Log.h"
 #include "command/OneTimeCommand.h"
 #include "components/entt/CachedPhysicsData.h"
-#include "components/entt/HierarchyComponent.h"
 #include "components/entt/MeshComponent.h"
 #include "components/entt/NativeScriptComponent.h"
-#include "components/entt/PendingUploadComponent.h"
 #include "components/entt/PhysicsComponent.h"
 #include "components/entt/PhysicsControlComponent.h"
 #include "components/entt/TagComponent.h"
 #include "components/gpu/CameraData.h"
-#include "imgui_backend/ImGuiBackend.h"
 #include "profiling/Profiling.h"
 
 namespace kailux
 {
-    Engine::Engine() : mAssetPipeline(mRenderer.GetContext(), mMeshRegistry, mTextureRegistry, mTransferManager, mRenderer.GetFrames()),
+    Engine::Engine() : mAssetManager(mRenderer),
                        mPhysicsSystem(mPhysicsRegistry),
                        mAudioSystem(mAudioRegistry),
-                       mMaterialTextureSystem(mRenderer.GetContext(), mTextureRegistry, mTransferManager, mRenderer.GetFrames(), mDeferredResourceEraser),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -42,19 +37,19 @@ namespace kailux
         {
             mOnWarningLog(msg);
         });
-        mRenderer.Initialize(window, specification, mMeshRegistry, mTextureRegistry, mGizmoRegistry, mParticleSystem);
+        mRenderer.Initialize(
+            window, specification, mAssetManager.GetMeshRegistry(), mAssetManager.GetTextureRegistry(),
+            mGizmoRegistry, mParticleSystem
+        );
 
-        CreateTransferManager();
-        CreateMeshRegistry();
-        CreateTextureRegistry();
+        mAssetManager.Initialize();
         CreatePhysicsRegistry();
         CreateAudioRegistry(specification.enableHrtf);
         CreateGizmoRegistry();
 
-        mRenderer.CreateFrameResources(window, mTextureRegistry, mParticleSystem);
+        mRenderer.CreateFrameResources(window, mAssetManager.GetTextureRegistry(), mParticleSystem);
 
-        ConfigureAssetPipeline();
-        ConfigureMaterialTextureSystem();
+        ConfigureAssetManager();
         ConfigurePhysicsSystem();
         ConfigureAudioSystem();
         mScriptSystem.MakeServices(*this);
@@ -62,7 +57,7 @@ namespace kailux
 
     Engine::~Engine()
     {
-        mRenderer.Shutdown(mTransferManager);
+        mRenderer.Shutdown(mAssetManager.GetTransferManager());
     }
 
     Engine Engine::create(Window &window, EngineSpecification specification)
@@ -112,116 +107,43 @@ namespace kailux
 
     AssetPipeline::PendingQueue &Engine::GetPendingMeshDataQueue()
     {
-        return mAssetPipeline.GetPendingQueue();
+        return mAssetManager.GetPendingMeshDataQueue();
     }
 
     void Engine::HandleMeshDragDrop(const std::filesystem::path &path, std::reference_wrapper<ThreadDispatcher> threadDispatcher)
     {
-        std::optional<std::string> pathStr;
-        if (std::filesystem::is_directory(path))
-        {
-            if (const auto supported{asset_utils::get_supported_mesh_type(path)})
-                pathStr = supported->generic_string();
-        }
-        else if (asset_utils::is_mesh_type_supported(path))
-            pathStr = path.generic_string();
-
-        if (!pathStr)
-        {
-            mOnWarningLog(std::format("No supported mesh found in '{}'", path.string()));
-            return;
-        }
-
-        if (mAssetPipeline.IsCached(*pathStr))
-            mAssetPipeline.GetPendingQueue().Emplace(
-                entt::null,
-                std::move(*pathStr),
-                mesh_loader::LoadData{},
-                "",
-                Transform{},
-                MeshMaterialData{},
-                MeshType::Loaded
-            );
-        else
-            threadDispatcher.get().Enqueue([this, p = *pathStr]()
-            {
-                if (auto data = mesh_loader::load(p))
-                    mAssetPipeline.GetPendingQueue().Emplace(
-                        entt::null,
-                        std::move(p),
-                        std::move(*data),
-                        "",
-                        Transform{},
-                        MeshMaterialData{},
-                        MeshType::Loaded
-                    );
-                else
-                    mOnWarningLog(data.error());
-            });
+        mAssetManager.HandleMeshDragDrop(path, threadDispatcher);
     }
 
     void Engine::UnregisterMesh(Scene &scene, entt::entity entity)
     {
-        auto &registry{scene.GetEntityRegistry()};
-
-        auto root{entity};
-        while (const auto *hierarchy{registry.try_get<HierarchyComponent>(root)})
-        {
-            if (hierarchy->parent == entt::null)
-                break;
-            root = hierarchy->parent;
-        }
-
-        const auto *source{registry.try_get<MeshSourceComponent>(root)};
-        if (!source)
-            return;
-
-        const auto model{mAssetPipeline.Uncache(source->path)};
-        if (!model)
-            return;
-
-        for (const auto &submesh : model->submeshes)
-        {
-            mMeshRegistry.Destroy(submesh.meshHandle);
-            UnregisterMaterial(submesh.materialHandle);
-        }
+        mAssetManager.UnregisterMesh(scene, entity);
     }
 
     void Engine::UnregisterMaterial(MaterialHandle handle)
     {
-        mDeferredResourceEraser.Enqueue([this, handle]()
-        {
-            OnTextureSlotsFreed(mTextureRegistry.ReleaseMaterial(handle));
-        });
+        mAssetManager.UnregisterMaterial(handle);
     }
 
     void Engine::SetMaterialTexture(Scene &scene, entt::entity entity, TextureType type,
                                     const std::filesystem::path &path)
     {
-        if (!path.empty() && !asset_utils::is_image_type_supported(path))
-        {
-            mOnWarningLog(std::format("'{}' is not a supported texture (png, jpg, jpeg)", path.generic_string()));
-            return;
-        }
-
-        mMaterialTextureSystem.Request(scene, entity, type, path.generic_string());
+        mAssetManager.SetMaterialTexture(scene, entity, type, path);
     }
 
     ImTextureID Engine::GetMaterialTexturePreview(const Scene &scene, entt::entity entity, TextureType type)
     {
-        if (!mRenderer.UsesImGui())
-            return {};
-        return mMaterialTextureSystem.GetPreview(scene, entity, type);
+        return mAssetManager.GetMaterialTexturePreview(scene, entity, type);
     }
 
     ImTextureID Engine::GetAssetBrowserDirectoryTextureId() const
     {
-        return ImGuiBackend::get_texture_id_from_texture(mTextureRegistry.GetAssetBrowserDirectoryIconTexture());
+        return mAssetManager.GetAssetBrowserDirectoryTextureId();
     }
 
     ImTextureID Engine::GetAssetBrowserFileTextureId() const
     {
-        return ImGuiBackend::get_texture_id_from_texture(mTextureRegistry.GetAssetBrowserFileIconTexture());
+        return mAssetManager.GetAssetBrowserFileTextureId();
     }
 
     ImTextureID Engine::GetSceneTextureId() const
@@ -261,28 +183,6 @@ namespace kailux
         mScriptSystem.SetSimulationState(scene, SimulationState::Running);
     }
 
-    void Engine::CreateTransferManager()
-    {
-        mTransferManager = TransferManager::create();
-    }
-
-    void Engine::CreateMeshRegistry()
-    {
-        std::vector<Buffer> stagingBuffers;
-        auto otc = OneTimeCommand::create(GetContext());
-        mMeshRegistry = MeshRegistry::create(GetContext(), otc.GetCommandBuffer(), stagingBuffers);
-        otc.Submit(GetContext());
-    }
-
-    void Engine::CreateTextureRegistry()
-    {
-        mTextureRegistry = TextureRegistry::create(
-            GetContext(),
-            kDirectoryIconPath,
-            kFileIconPath
-        );
-    }
-
     void Engine::CreatePhysicsRegistry()
     {
         mPhysicsRegistry = PhysicsRegistry::create();
@@ -301,17 +201,17 @@ namespace kailux
         otc.Submit(GetContext());
     }
 
-    void Engine::ConfigureAssetPipeline()
+    void Engine::ConfigureAssetManager()
     {
-        mAssetPipeline.SetOnInfoLog([this](auto msg)
+        mAssetManager.SetOnInfoLog([this](auto msg)
         {
             mOnInfoLog(msg);
         });
-        mAssetPipeline.SetOnWarningLog([this](auto msg)
+        mAssetManager.SetOnWarningLog([this](auto msg)
         {
             mOnWarningLog(msg);
         });
-        mAssetPipeline.SetOnAttachPhysics([this](auto& scene, auto entity, auto physicsRecord)
+        mAssetManager.SetOnAttachPhysics([this](auto& scene, auto entity, auto physicsRecord)
         {
             AddPhysicsToEntity(
                 scene,
@@ -323,18 +223,6 @@ namespace kailux
                     physicsRecord.isSensor
                 }
             );
-        });
-    }
-
-    void Engine::ConfigureMaterialTextureSystem()
-    {
-        mMaterialTextureSystem.SetOnTexturesFreed([this](auto slots)
-        {
-            OnTextureSlotsFreed(slots);
-        });
-        mMaterialTextureSystem.SetOnWarningLog([this](auto msg)
-        {
-            mOnWarningLog(msg);
         });
     }
 
@@ -366,12 +254,6 @@ namespace kailux
         });
     }
 
-    void Engine::OnTextureSlotsFreed(std::span<const uint32_t> textureSlots)
-    {
-        mMaterialTextureSystem.DropPreviews(textureSlots);
-        mRenderer.ResetTextureDescriptors(mTextureRegistry, textureSlots);
-    }
-
     void Engine::Render(Scene &scene, const Window &window)
     {
         mRenderer.Render(scene, window);
@@ -383,32 +265,11 @@ namespace kailux
 
         mPhysicsSystem.AttachToScene(scene);
         mAudioSystem.AttachToScene(scene);
-        mMaterialTextureSystem.AttachScene(scene);
+        mAssetManager.AttachScene(scene);
         ScriptSystem::connect(scene);
         mParticleSystem.Reset();
 
-        std::unordered_set<std::string> loadedPaths;
-        for (const auto &request : meshRequests)
-        {
-            AssetPipeline::PendingMeshData pending;
-            pending.target    = request.target;
-            pending.name      = request.name;
-            pending.path      = request.record.path;
-            pending.type      = request.record.type;
-            pending.transform = request.transform;
-            pending.material  = request.material;
-            pending.physics   = request.physics;
-            pending.scene     = scene.GetId();
-
-            if (pending.type == MeshType::Loaded
-                && !mAssetPipeline.IsCached(pending.path)
-                && loadedPaths.insert(pending.path).second
-            )
-                if (auto data = mesh_loader::load(pending.path))
-                    pending.data = std::move(*data);
-
-            mAssetPipeline.GetPendingQueue().Push(std::move(pending));
-        }
+        mAssetManager.QueueSceneMeshes(scene, meshRequests);
 
         if (startSimulation)
             RequestSimulationState(scene, SimulationState::Running);
@@ -423,7 +284,7 @@ namespace kailux
         mPhysicsSystem.DestroyAllBodies();
         mAudioSystem.SetSimulationState(scene, SimulationState::Paused);
         mAudioSystem.DetachScene(scene);
-        mMaterialTextureSystem.DetachScene(scene);
+        mAssetManager.DetachScene(scene);
         mParticleSystem.Reset();
         mCameraController.SetControlledCamera(entt::null, {});
     }
@@ -495,7 +356,7 @@ namespace kailux
             mOnWarningLog("Cannot start simulation: the scene has no camera");
             return false;
         }
-        if (!IsSceneReady(scene))
+        if (const auto loading{mAssetManager.GetLoadingState(scene)}; !loading.IsReady())
         {
             if (!mSimulationStartRequestedAt)
             {
@@ -503,8 +364,8 @@ namespace kailux
                 mOnInfoLog(std::format(
                     "Scene '{}' waiting to start simulation (mesh jobs pending={}, texture jobs pending={}, "
                     "transfers pending={}, entities pending upload={})",
-                    scene.GetName(), !mAssetPipeline.IsIdle(), !mMaterialTextureSystem.IsIdle(),
-                    mTransferManager.HasPending(), scene.GetEntityCount<PendingUploadComponent>()
+                    scene.GetName(), loading.meshJobsPending, loading.textureJobsPending,
+                    loading.transfersPending, loading.pendingUploads
                 ));
             }
             return true;
@@ -516,15 +377,12 @@ namespace kailux
 
     bool Engine::IsSceneReady(const Scene &scene) const
     {
-        return mAssetPipeline.IsIdle()
-               && mMaterialTextureSystem.IsIdle()
-               && !mTransferManager.HasPending()
-               && scene.GetEntityCount<PendingUploadComponent>() == 0u;
+        return mAssetManager.GetLoadingState(scene).IsReady();
     }
 
     entt::entity Engine::SpawnPrimitive(Scene &scene, std::string_view name, MeshType type, const Transform &transform)
     {
-        const auto& builtins{mMeshRegistry.GetBuiltins()};
+        const auto& builtins{mAssetManager.GetMeshRegistry().GetBuiltins()};
         MeshComponent component;
         MeshMaterialData material;
         switch (type)
@@ -555,7 +413,7 @@ namespace kailux
         const auto created{scene.CreateMeshEntity(
             name.empty() ? scene.GetMeshEntityName() : std::string{name},
             component,
-            mTextureRegistry.GetDefaultMaterialHandle(),
+            mAssetManager.GetTextureRegistry().GetDefaultMaterialHandle(),
             transform,
             material
         )};
@@ -580,49 +438,20 @@ namespace kailux
         const auto entity{scene.CreateEntity(name.empty() ? scene.GetMeshEntityName() : std::string{name})};
         scene.SetLocalTransform(entity, transform);
 
-        AssetPipeline::PendingMeshData pending;
-        pending.target    = entity;
-        pending.name      = std::string{name};
-        pending.path      = path.generic_string();
-        pending.type      = MeshType::Loaded;
-        pending.transform = transform;
-        pending.scene     = scene.GetId();
-
+        MeshRequest request;
+        request.target    = entity;
+        request.name      = std::string{name};
+        request.record    = {path.generic_string(), MeshType::Loaded};
+        request.transform = transform;
         if (physics)
-            pending.physics = {
+            request.physics = {
                 physics->bodyType,
                 physics->canBecomeDynamic,
                 physics->mass,
                 physics->isSensor
             };
 
-        if (mAssetPipeline.IsCached(pending.path) || !pThreadDispatcher)
-        {
-            if (!mAssetPipeline.IsCached(pending.path))
-            {
-                auto data{mesh_loader::load(pending.path)};
-                if (!data)
-                {
-                    mOnWarningLog(data.error());
-                    return entity;
-                }
-                pending.data = std::move(*data);
-            }
-            mAssetPipeline.GetPendingQueue().Push(std::move(pending));
-            return entity;
-        }
-
-        pThreadDispatcher->Enqueue([this, pending = std::move(pending)]() mutable
-        {
-            auto data{mesh_loader::load(pending.path)};
-            if (!data)
-            {
-                mOnWarningLog(data.error());
-                return;
-            }
-            pending.data = std::move(*data);
-            mAssetPipeline.GetPendingQueue().Push(std::move(pending));
-        });
+        mAssetManager.RequestMesh(scene, request);
         return entity;
     }
 
@@ -631,11 +460,7 @@ namespace kailux
         KAILUX_PROFILE_CPU_FRAME();
         KAILUX_PROFILE_CPU(CpuSection::EngineUpdate);
 
-        mAssetPipeline.Poll(scene);
-        mTransferManager.Poll(GetContext());
-        mAssetPipeline.FlushCompletedUploads(scene);
-        mMaterialTextureSystem.Update(scene);
-        mDeferredResourceEraser.Tick();
+        mAssetManager.Update(scene);
 
         if (mSimulationStartRequestedAt && IsSceneReady(scene))
         {
@@ -793,8 +618,7 @@ namespace kailux
 
     void Engine::SetThreadDispatcher(ThreadDispatcher &dispatcher)
     {
-        pThreadDispatcher = std::addressof(dispatcher);
-        mMaterialTextureSystem.SetThreadDispatcher(pThreadDispatcher);
+        mAssetManager.SetThreadDispatcher(dispatcher);
     }
 
     void Engine::SetOnLoadSceneRequest(OnLoadSceneRequest &&callback)

@@ -6,18 +6,14 @@
 #include "Context.h"
 #include "window/Event.h"
 
-#include "mesh/MeshRegistry.h"
 #include <entt/entt.hpp>
 
-#include "AssetPipeline.h"
+#include "assets/AssetManager.h"
 #include "scene/Scene.h"
 #include "scene/SceneInstantiator.h"
-#include "TransferManager.h"
 #include "physics/PhysicsRegistry.h"
 #include "physics/PhysicsSystem.h"
-#include "utilities/Queue.h"
 #include "utilities/ThreadDispatcher.h"
-#include "DeferredResourceEraser.h"
 #include "EngineSpecification.h"
 #include "audio/AudioSystem.h"
 #include "camera/CameraController.h"
@@ -26,7 +22,6 @@
 #include "particles/ParticleSystem.h"
 #include "rendering/Renderer.h"
 #include "scripting/ScriptSystem.h"
-#include "texture/MaterialTextureSystem.h"
 
 namespace kailux
 {
@@ -155,44 +150,30 @@ namespace kailux
         Engine();
         Engine(Window& window, EngineSpecification specification);
 
-        static constexpr std::string_view kDirectoryIconPath = "assets/icons/directory_icon.png";
-        static constexpr std::string_view kFileIconPath = "assets/icons/file_icon.png";
-
         void StartSimulation(Scene& scene);
 
-        void CreateTransferManager();
-        void CreateMeshRegistry();
-        void CreateTextureRegistry();
         void CreatePhysicsRegistry();
         void CreateAudioRegistry(bool enableHrtf);
         void CreateGizmoRegistry();
-        void ConfigureAssetPipeline();
-        void ConfigureMaterialTextureSystem();
+        void ConfigureAssetManager();
         void ConfigurePhysicsSystem();
         void ConfigureAudioSystem();
-        void OnTextureSlotsFreed(std::span<const uint32_t> textureSlots);
 
         Renderer                                   mRenderer;
-        TransferManager                            mTransferManager;
+        AssetManager                               mAssetManager;
 
-        MeshRegistry                               mMeshRegistry;
-        TextureRegistry                            mTextureRegistry;
         PhysicsRegistry                            mPhysicsRegistry;
         AudioRegistry                              mAudioRegistry;
         GizmoRegistry                              mGizmoRegistry;
 
-        AssetPipeline                                mAssetPipeline;
         PhysicsSystem                                mPhysicsSystem;
         AudioSystem                                  mAudioSystem;
         ScriptSystem                                 mScriptSystem;
-        DeferredResourceEraser<details::kFramesInFlight + 1> mDeferredResourceEraser;
-        MaterialTextureSystem                                mMaterialTextureSystem;
 
         CameraController                           mCameraController;
         std::optional<std::chrono::steady_clock::time_point> mSimulationStartRequestedAt;
         bool                                       mStartSimulationOnAttach{};
         glm::vec2                                  mScrollDelta{0.f};
-        ThreadDispatcher*                          pThreadDispatcher{};
         OnLoadSceneRequest                         mOnLoadSceneRequest;
 
         ParticleSystem                             mParticleSystem;
