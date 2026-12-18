@@ -80,6 +80,7 @@ add_library(kailux STATIC
         src/RenderTarget.cpp
         src/rendering/RenderTransitions.cpp
         src/rendering/ViewManager.cpp
+        src/rendering/ShadowRenderer.cpp
         src/scripting/ScriptSystem.cpp
         src/scripting/ScriptContext.cpp
         src/scripting/Script.cpp

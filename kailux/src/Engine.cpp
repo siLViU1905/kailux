@@ -26,8 +26,7 @@
 #include "components/entt/WorldTransform.h"
 #include "components/gpu/CameraData.h"
 #include "components/gpu/MeshData.h"
-#include "shadow/ShadowCascades.h"
-#include "shadow/ShadowCuller.h"
+#include "utilities/Bounds.h"
 #include "texture/TextureAllocator.h"
 #include "profiling/Profiling.h"
 #include "rendering/RenderTransitions.h"
@@ -42,6 +41,7 @@ namespace kailux
                        mViewManager(mContext, mSwapchain, mFrames),
                        mOutlineInfo(),
                        mPickedEntity(~0u),
+                       mShadowRenderer(mContext, mSwapchain, mMeshRegistry, mFrames),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -63,7 +63,7 @@ namespace kailux
         CreateSkybox();
         CreateGizmoPass();
         CreateOutlinePass();
-        CreateShadowPass();
+        mShadowRenderer.CreateShadowPass();
         CreateTransferManager();
         CreateMeshRegistry();
         CreateTextureRegistry();
@@ -73,8 +73,7 @@ namespace kailux
         CreateComputePicker();
         CreateComputeCuller();
         CreateComputeCompactor();
-        mDirectionalShadowMap = CreateDirectionalShadowMap(details::kShadowMapResolution);
-        mPointShadowMap = CreatePointShadowMap(details::kPointShadowResolution);
+        mShadowRenderer.CreateShadowMaps();
 
         mViewManager.CreateViews(mSpecification.renderMode);
         CreateFrameResources();
@@ -343,15 +342,6 @@ namespace kailux
         );
     }
 
-    void Engine::CreateShadowPass()
-    {
-        mShadowPass = ShadowPass::create(
-            mContext,
-            mSwapchain,
-            details::kFramesInFlight
-            );
-    }
-
     void Engine::CreateFrameResources()
     {
         for (uint32_t i{}; i < details::kFramesInFlight; ++i)
@@ -366,9 +356,9 @@ namespace kailux
                 mOutlinePass,
                 mComputeCuller,
                 mComputeCompactor,
-                mShadowPass,
-                mDirectionalShadowMap,
-                mPointShadowMap,
+                mShadowRenderer.GetShadowPass(),
+                mShadowRenderer.GetDirectionalShadowMap(),
+                mShadowRenderer.GetPointShadowMap(),
                 mTextureRegistry
             );
 
@@ -566,71 +556,6 @@ namespace kailux
         mComputeCompactor = ComputeCompactor::create(mContext, details::kFramesInFlight);
     }
 
-    ShadowMap Engine::CreateDirectionalShadowMap(uint32_t resolution) const
-    {
-        return ShadowMap::create(
-            mContext,
-            resolution,
-            details::kShadowCascadeCount * details::kMaxCameraViews,
-            mSwapchain.GetDepthFormat(),
-            false
-        );
-    }
-
-    ShadowMap Engine::CreatePointShadowMap(uint32_t resolution) const
-    {
-        return ShadowMap::create(
-            mContext,
-            resolution,
-            details::kMaxPointShadows * details::kPointShadowFaceCount * details::kMaxCameraViews,
-            mSwapchain.GetDepthFormat(),
-            true
-        );
-    }
-
-    void Engine::UpdateShadowMaps(GraphicsSettings &graphics)
-    {
-        auto &quality{graphics.shadowQuality};
-        quality.Clamp();
-        const bool resizeDirectional{graphics.HasDirectionalShadows() &&
-                                     quality.directionalResolution != mDirectionalShadowMap.GetResolution()};
-        const bool resizePoint{graphics.HasPointShadows() &&
-                               quality.pointResolution != mPointShadowMap.GetResolution()};
-        if (!resizeDirectional && !resizePoint)
-            return;
-
-        ShadowMap directional;
-        ShadowMap point;
-        try
-        {
-            if (resizeDirectional)
-                directional = CreateDirectionalShadowMap(quality.directionalResolution);
-            if (resizePoint)
-                point = CreatePointShadowMap(quality.pointResolution);
-        }
-        catch (const vk::OutOfDeviceMemoryError &)
-        {
-            if (resizeDirectional)
-                quality.directionalResolution = mDirectionalShadowMap.GetResolution();
-            if (resizePoint)
-                quality.pointResolution = mPointShadowMap.GetResolution();
-            mOnWarningLog("Insufficient GPU memory for the requested shadow maps. Kept the previous resolutions.");
-            return;
-        }
-
-        WaitIdle();
-        if (resizeDirectional)
-            std::swap(mDirectionalShadowMap, directional);
-        if (resizePoint)
-        {
-            std::swap(mPointShadowMap, point);
-            mPointShadowSets = {};
-        }
-
-        for (auto &frame : mFrames)
-            frame.RebindShadowMaps(mContext, mDirectionalShadowMap, mPointShadowMap);
-    }
-
     void Engine::CheckRuntimePresentSupport() const
     {
         constexpr vk::FormatFeatureFlags kRequired{
@@ -692,7 +617,8 @@ namespace kailux
 
     void Engine::Render(Scene &scene, const Window &window)
     {
-        UpdateShadowMaps(scene.GetGraphicsSettings());
+        if (!mShadowRenderer.TryUpdateShadowMaps(scene.GetGraphicsSettings()))
+            mOnWarningLog("Insufficient GPU memory for the requested shadow maps. Kept the previous resolutions.");
 
         auto &frame{mFrames[mCurrentFrame]};
         frame.Reset(mContext);
@@ -718,14 +644,13 @@ namespace kailux
             CommandRecorder recorder(frame.GetCommandBuffer());
             KAILUX_PROFILE_GPU_FRAME(recorder.GetCommandBuffer(), mCurrentFrame);
 
-            mDirectionalShadowSets[details::kSceneViewCameraIndex].Update(scene, sceneCamera, sceneView.GetExtent());
-            mDirectionalShadowSets[details::kSimulationViewCameraIndex].Update(
+            mShadowRenderer.UpdateView(scene, details::kSceneViewCameraIndex, sceneCamera, sceneView.GetExtent());
+            mShadowRenderer.UpdateView(
                 scene,
+                details::kSimulationViewCameraIndex,
                 simulationCamera,
                 mViewManager.GetSimulationView(mCurrentFrame).GetExtent()
             );
-            mPointShadowSets[details::kSceneViewCameraIndex].Update(scene, sceneCamera);
-            mPointShadowSets[details::kSimulationViewCameraIndex].Update(scene, simulationCamera);
 
             UpdateFrameBuffers(scene, frame, sceneView, recorder);
             if (IsEditor())
@@ -743,15 +668,7 @@ namespace kailux
                 mParticleSystem.Simulate(recorder, mCurrentFrame);
             }
 
-            for (uint32_t view{}; view < details::kMaxCameraViews; ++view)
-                if (mDirectionalShadowSets[view].Enabled())
-                    RecordDirectionalShadows(frame, recorder, view);
-            mDirectionalShadowMap.TransitionForSampling(recorder);
-
-            for (uint32_t view{}; view < details::kMaxCameraViews; ++view)
-                if (mPointShadowSets[view].GetActiveCount() > 0)
-                    RecordPointShadows(frame, recorder, view);
-            mPointShadowMap.TransitionForSampling(recorder);
+            mShadowRenderer.Record(frame, recorder);
 
             if (IsEditor())
             {
@@ -1143,103 +1060,6 @@ namespace kailux
             cubeView.vertexOffset,
             0
         );
-    }
-
-    void Engine::RecordDirectionalShadows(const FrameData &frame, CommandRecorder &recorder, uint32_t viewIndex)
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::DirectionalShadows);
-        const auto cmd{recorder.GetCommandBuffer()};
-        const auto extent{mDirectionalShadowMap.GetExtent()};
-
-        const auto& shadowSet{mDirectionalShadowSets[viewIndex]};
-        mDirectionalShadowMap.TransitionForRendering(recorder);
-
-        const auto& drawCount{frame.GetMeshUploadState().directionalShadowDrawCounts};
-
-        for (uint32_t cascade{}; cascade < details::kShadowCascadeCount; ++cascade)
-        {
-            recorder.BeginRendering({
-                {},
-                extent,
-                mDirectionalShadowMap.GetLayerView(viewIndex * details::kShadowCascadeCount + cascade),
-                vk::ImageLayout::eDepthAttachmentOptimal,
-                vk::AttachmentLoadOp::eClear
-            });
-
-            recorder.SetViewport(extent);
-            recorder.SetScissor(extent);
-
-            mShadowPass.Bind(cmd);
-            mMeshRegistry.Bind(cmd);
-            frame.GetShadowDescriptorSet().Bind(mShadowPass.GetPipeline(), cmd);
-            mShadowPass.Push(cmd, graphics_pass_push_constants::ShadowCascade{
-                shadowSet.GetCascade(cascade)
-            });
-
-            const auto list{details::directional_shadow_draw_list(viewIndex, cascade)};
-            KAILUX_PROFILE_GPU_DRAWS(GpuSection::DirectionalShadows, drawCount[list]);
-            if (drawCount[list] > 0)
-                cmd.drawIndexedIndirect(
-                    frame.GetDirectionalShadowCommandsBuffer().GetBuffer(),
-                    static_cast<vk::DeviceSize>(list) * details::kMaxMeshes * sizeof(vk::DrawIndexedIndirectCommand),
-                    drawCount[list],
-                    sizeof(vk::DrawIndexedIndirectCommand)
-                );
-            recorder.EndRendering();
-        }
-    }
-
-    void Engine::RecordPointShadows(const FrameData &frame, CommandRecorder &recorder, uint32_t viewIndex)
-    {
-        KAILUX_PROFILE_GPU(recorder.GetCommandBuffer(), GpuSection::PointShadows);
-        const auto cmd{recorder.GetCommandBuffer()};
-        const auto extent{mPointShadowMap.GetExtent()};
-        const auto &shadowSet{mPointShadowSets[viewIndex]};
-
-        const auto& drawCount{frame.GetMeshUploadState().pointShadowDrawCounts};
-
-        for (uint32_t slot{}; slot < shadowSet.GetActiveCount(); ++slot)
-        {
-            if (!shadowSet.NeedsRedraw(slot))
-                continue;
-
-            mPointShadowMap.TransitionForRendering(recorder);
-            for (uint32_t face{}; face < details::kPointShadowFaceCount; ++face)
-            {
-                const uint32_t cube{viewIndex * details::kMaxPointShadows + slot};
-                const uint32_t layer{cube * details::kPointShadowFaceCount + face};
-
-                recorder.BeginRendering({
-                    {},
-                    extent,
-                    mPointShadowMap.GetLayerView(layer),
-                    vk::ImageLayout::eDepthAttachmentOptimal,
-                    vk::AttachmentLoadOp::eClear
-                });
-
-                recorder.SetViewportNoFlip(extent);
-                recorder.SetScissor(extent);
-
-                mShadowPass.Bind(cmd);
-                mMeshRegistry.Bind(cmd);
-                frame.GetShadowDescriptorSet().Bind(mShadowPass.GetPipeline(), cmd);
-                mShadowPass.Push(cmd, graphics_pass_push_constants::ShadowCascade{
-                                     shadowSet.GetFace(slot, face)
-                                 });
-
-                const auto list{details::point_shadow_draw_list(viewIndex, slot, face)};
-                KAILUX_PROFILE_GPU_DRAWS(GpuSection::PointShadows, drawCount[list]);
-                if (drawCount[list] > 0)
-                    cmd.drawIndexedIndirect(
-                        frame.GetPointShadowCommandsBuffer().GetBuffer(),
-                        static_cast<vk::DeviceSize>(list) * details::kMaxMeshes * sizeof(vk::DrawIndexedIndirectCommand),
-                        drawCount[list],
-                        sizeof(vk::DrawIndexedIndirectCommand)
-                    );
-
-                recorder.EndRendering();
-            }
-        }
     }
 
     void Engine::RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const
@@ -1729,12 +1549,7 @@ namespace kailux
         auto& batches{uploadState.batches};
         batches.Begin();
 
-        ShadowCuller shadowCuller{
-            frame,
-            mMeshRegistry,
-            mDirectionalShadowSets,
-            mPointShadowSets
-        };
+        auto shadowCuller{mShadowRenderer.CreateCuller(frame)};
 
         const auto view{
             scene.GetEntityRegistry().view<
@@ -1807,11 +1622,7 @@ namespace kailux
     void Engine::UpdateSceneBuffer(const Scene &scene, FrameData &frame) const
     {
         auto data = scene.GetData();
-        for (uint32_t view{}; view < details::kMaxCameraViews; ++view)
-        {
-            data.directionalShadows.views[view] = mDirectionalShadowSets[view].GetData();
-            data.pointShadows.views[view] = mPointShadowSets[view].GetData();
-        }
+        mShadowRenderer.WriteSceneData(data);
         frame.GetSceneBuffer().Upload(&data, sizeof(SceneData));
     }
 

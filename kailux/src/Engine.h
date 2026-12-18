@@ -32,10 +32,9 @@
 #include "gizmo/GizmoRegistry.h"
 #include "passes/GizmoPass.h"
 #include "particles/ParticleSystem.h"
+#include "rendering/ShadowRenderer.h"
 #include "rendering/ViewManager.h"
 #include "scripting/ScriptSystem.h"
-#include "shadow/DirectionalShadowSet.h"
-#include "shadow/PointShadowSet.h"
 #include "texture/MaterialTextureSystem.h"
 
 namespace kailux
@@ -175,7 +174,6 @@ namespace kailux
         void CreateSkybox();
         void CreateGizmoPass();
         void CreateOutlinePass();
-        void CreateShadowPass();
         void CreateFrameResources();
         void CreateTransferManager();
         void CreateMeshRegistry();
@@ -198,10 +196,6 @@ namespace kailux
         void CreateComputeCuller();
         void CreateComputeCompactor();
 
-        ShadowMap CreateDirectionalShadowMap(uint32_t resolution) const;
-        ShadowMap CreatePointShadowMap(uint32_t resolution) const;
-        void UpdateShadowMaps(GraphicsSettings &graphics);
-
         void CheckRuntimePresentSupport() const;
 
         bool IsEditor() const;
@@ -210,8 +204,6 @@ namespace kailux
         void                                        Submit(const FrameData& frame, vk::Semaphore imageAvailableSemaphore, vk::Semaphore renderFinishedSemaphore) const;
         void                                        RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
         void                                        RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const;
-        void                                        RecordDirectionalShadows(const FrameData &frame, CommandRecorder &recorder, uint32_t viewIndex);
-        void                                        RecordPointShadows(const FrameData& frame, CommandRecorder &recorder, uint32_t viewIndex);
         void                                        RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const;
         void                                        RecordImGuiData(Scene &scene, const FrameData& frame);
         void                                        RecordPicker(const FrameData& frame, const CommandRecorder &recorder) const;
@@ -288,14 +280,8 @@ namespace kailux
         uint32_t                                   mPickedEntity;
         ComputeCuller                              mComputeCuller;
         ComputeCompactor                           mComputeCompactor;
-        ShadowPass                                 mShadowPass;
+        ShadowRenderer                             mShadowRenderer;
         ParticleSystem                             mParticleSystem;
-
-        ShadowMap                                  mDirectionalShadowMap;
-        ShadowMap                                  mPointShadowMap;
-
-        std::array<DirectionalShadowSet, details::kMaxCameraViews> mDirectionalShadowSets;
-        std::array<PointShadowSet, details::kMaxCameraViews>       mPointShadowSets;
 
         OnLog                                      mOnInfoLog;
         OnLog                                      mOnWarningLog;
