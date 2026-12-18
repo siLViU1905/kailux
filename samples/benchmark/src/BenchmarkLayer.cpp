@@ -1,5 +1,8 @@
 #include "BenchmarkLayer.h"
+
 #include <format>
+
+#include <imgui.h>
 
 #include "Log.h"
 
@@ -61,9 +64,23 @@ namespace benchmark
 
     void BenchmarkLayer::OnImGuiRender(kailux::Scene &scene)
     {
-        ImGui::SetNextWindowPos({10.f, 10.f}, ImGuiCond_FirstUseEver);
+        constexpr float kMargin{10.f};
+        constexpr ImGuiWindowFlags kFlags{
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking
+        };
+
+        const auto *viewport{ImGui::GetMainViewport()};
+        const ImVec2 maxSize{viewport->WorkSize.x - 2.f * kMargin, viewport->WorkSize.y - 2.f * kMargin};
+        const auto &minSize{ImGui::GetStyle().WindowMinSize};
+        if (maxSize.x < minSize.x || maxSize.y < minSize.y)
+            return;
+
+        ImGui::SetNextWindowViewport(viewport->ID);
+        ImGui::SetNextWindowPos({viewport->WorkPos.x + kMargin, viewport->WorkPos.y + kMargin}, ImGuiCond_Always);
+        ImGui::SetNextWindowSizeConstraints(minSize, maxSize);
         ImGui::SetNextWindowBgAlpha(0.8f);
-        if (!ImGui::Begin("Benchmark", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        if (!ImGui::Begin("Benchmark", nullptr, kFlags))
         {
             ImGui::End();
             return;

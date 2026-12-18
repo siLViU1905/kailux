@@ -6,7 +6,6 @@
 #include <variant>
 
 #include <entt/entt.hpp>
-#include <glm/glm.hpp>
 
 #include "Core.h"
 #include "components/math/Transform.h"
@@ -30,10 +29,7 @@ namespace kailux::scene_commands
         LightType type{LightType::Point};
     };
 
-    struct SpawnCamera
-    {
-        glm::ivec2 extent{};
-    };
+    struct SpawnCamera {};
 
     struct SpawnAudioSource {};
 

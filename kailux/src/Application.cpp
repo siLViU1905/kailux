@@ -3,15 +3,9 @@
 namespace kailux
 {
     Application::Application(const ApplicationSpecification& specification)
+        : mWindow(Window::create(specification.window.width, specification.window.height, specification.window.title)),
+          mEngine(Engine::create(mWindow, specification.engine))
     {
-        const auto& windowInfo{specification.window};
-        mWindow = Window::create(windowInfo.width, windowInfo.height, windowInfo.title);
-        mWindow.UpdateUserPointer();
-
-        const auto& engineInfo{specification.engine};
-        mEngine = Engine::create(mWindow, engineInfo);
-        mEngine.GetPhysicsSystem().SetTickRate(engineInfo.physicsTickRate);
-
         mThreadDispatcher = ThreadDispatcher::create(specification.workerThreads);
         mEngine.SetThreadDispatcher(mThreadDispatcher);
         mEngine.SetOnLoadSceneRequest([this](const auto& path)
@@ -78,7 +72,7 @@ namespace kailux
 
     SceneManager::Result Application::LoadScene(const std::filesystem::path &path)
     {
-        return mSceneManager.StageFromFile(path, mEngine.GetSceneLoadContext(mWindow));
+        return mSceneManager.StageFromFile(path, mEngine.GetSceneLoadContext());
     }
 
     Application::~Application()
@@ -88,7 +82,7 @@ namespace kailux
 
     void Application::DispatchEvent(Scene& scene, const Event &event)
     {
-        mEngine.OnEvent(scene, event, mWindow);
+        mEngine.OnEvent(scene, event);
 
         for (auto it{mLayerStack.rbegin()}; it != mLayerStack.rend(); ++it)
             if ((*it)->OnEvent(event))

@@ -1,8 +1,22 @@
 #include "Camera.h"
+#include "scene/Scene.h"
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace kailux::camera
 {
+    CameraData build_camera_data(const Scene &scene, entt::entity entity, glm::ivec2 extent)
+    {
+        const auto& camera{scene.GetEntityRegistry().get<CameraComponent>(entity)};
+        return {
+            camera::get_projection(camera, extent.x, extent.y),
+            camera::get_view(camera),
+            {
+                camera.position,
+                camera.exposure
+            }
+        };
+    }
+
     void update_movement(CameraComponent& component, InputSource source, float deltaTime)
     {
         if (!component.focused)

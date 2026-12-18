@@ -15,6 +15,7 @@ namespace kailux
     {
         other.mWindowHandle = nullptr;
         other.mFramebufferResized = false;
+        UpdateUserPointer();
     }
 
     Window &Window::operator=(Window &&other) noexcept
@@ -27,6 +28,7 @@ namespace kailux
 
             other.mWindowHandle = nullptr;
             other.mFramebufferResized = false;
+            UpdateUserPointer();
         }
         return *this;
     }
@@ -93,6 +95,7 @@ namespace kailux
         window.CreateWindow(width, height, title);
         log::console.Debug("window: window created");
 
+        window.UpdateUserPointer();
         window.SetCallbacks();
         log::console.Debug("window: callbacks set");
 
@@ -101,7 +104,8 @@ namespace kailux
 
     void Window::UpdateUserPointer()
     {
-        glfwSetWindowUserPointer(mWindowHandle, this);
+        if (mWindowHandle)
+            glfwSetWindowUserPointer(mWindowHandle, this);
     }
 
     void Window::Close()

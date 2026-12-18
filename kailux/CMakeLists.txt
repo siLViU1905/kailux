@@ -21,9 +21,11 @@ add_library(kailux STATIC
         src/descriptor/DescriptorLayout.cpp
         src/command/OneTimeCommand.cpp
         src/Camera.cpp
+        src/camera/CameraController.cpp
         src/descriptor/DescriptorPool.cpp
         src/descriptor/DescriptorSet.cpp
         src/scene/Scene.cpp
+        src/scene/EntityFactory.cpp
         src/texture/Texture.cpp
         src/texture/TextureAllocator.cpp
         src/texture/ImageLoader.cpp
@@ -54,6 +56,8 @@ add_library(kailux STATIC
         src/physics/PhysicsRegistry.cpp
         src/TransferManager.cpp
         src/AssetPipeline.cpp
+        src/assets/AssetManager.cpp
+        src/assets/AssetUtils.cpp
         src/physics/PhysicsSystem.cpp
         src/passes/GizmoPass.cpp
         src/gizmo/GizmoGeometry.cpp
@@ -65,6 +69,7 @@ add_library(kailux STATIC
         src/scene/AssetPaths.cpp
         src/scene/SceneCommandQueue.cpp
         src/SimulationView.cpp
+        src/simulation/SimulationSystem.cpp
         src/window/InputSource.cpp
         src/pipeline/GraphicsPipeline.cpp
         src/pipeline/ComputePipeline.cpp
@@ -76,6 +81,13 @@ add_library(kailux STATIC
         src/shadow/PointShadowSet.cpp
         src/shadow/ShadowCuller.cpp
         src/RenderTarget.cpp
+        src/rendering/RenderTransitions.cpp
+        src/rendering/ViewManager.cpp
+        src/rendering/ShadowRenderer.cpp
+        src/rendering/FrameDataUpdater.cpp
+        src/rendering/ComputeCulling.cpp
+        src/rendering/FrameRenderer.cpp
+        src/rendering/Renderer.cpp
         src/scripting/ScriptSystem.cpp
         src/scripting/ScriptContext.cpp
         src/scripting/Script.cpp

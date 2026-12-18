@@ -1,9 +1,13 @@
 #pragma once
 #include <expected>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <entt/entt.hpp>
 
 #include "SceneDocument.h"
 #include "gizmo/GizmoRegistry.h"
-#include "physics/PhysicsRegistry.h"
 
 namespace kailux
 {
@@ -11,9 +15,7 @@ namespace kailux
 
     struct SceneLoadContext
     {
-        std::reference_wrapper<GizmoRegistry>   gizmoRegistry;
-        int                                     windowWidth{};
-        int                                     windowHeight{};
+        GizmoRegistry::BuiltinGizmos gizmos;
     };
 
     struct MeshRequest

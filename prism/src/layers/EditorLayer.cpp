@@ -157,13 +157,7 @@ namespace kailux
         });
         hierarchyPanel.SetOnNewCamera([this]()
         {
-            glm::ivec2 extent{};
-            const auto& simulationPanel{GetPanel<SimulationPanel>()};
-            if (simulationPanel.IsOpen())
-                extent = simulationPanel.GetInputSource().GetFramebufferSize();
-            else
-                extent = GetPanel<ViewportPanel>().GetInputSource().GetFramebufferSize();
-            mSceneCommands.Submit(scene_commands::SpawnCamera{extent});
+            mSceneCommands.Submit(scene_commands::SpawnCamera{});
         });
         hierarchyPanel.SetOnAddPhysics([this](auto entity, auto bodyType, auto canBecomeDynamic, auto mass)
         {
@@ -221,10 +215,6 @@ namespace kailux
         mEngine.SetOnWarningLog([&projectPanel](auto message)
         {
             projectPanel.GetConsole().Log<LogSeverity::Warning>(message);
-        });
-        mEngine.SetOnErrorLog([&projectPanel](auto message)
-        {
-            projectPanel.GetConsole().Log<LogSeverity::Error>(message);
         });
 
         mSceneManager.SetOnInfoLog([&projectPanel](auto message)
