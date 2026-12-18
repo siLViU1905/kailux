@@ -35,10 +35,7 @@ namespace kailux
     bool ScriptServices::LoadScene(const std::filesystem::path &path) const
     {
         assert(pEngine && "Engine ptr is null!");
-        if (!pEngine->mOnLoadSceneRequest || !pEngine->mOnLoadSceneRequest(path))
-            return false;
-        pEngine->mStartSimulationOnAttach = true;
-        return true;
+        return pEngine->mSimulationSystem.RequestSceneLoad(path);
     }
 
     void ScriptServices::SetBuiltinCameraControl(bool enable) const

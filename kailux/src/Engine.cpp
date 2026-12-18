@@ -1,11 +1,9 @@
 #include "Engine.h"
 
-#include <format>
 #include <utility>
 #include <vector>
 
 #include "window/Window.h"
-#include "Clock.h"
 #include "EngineSpecification.h"
 #include "Log.h"
 #include "command/OneTimeCommand.h"
@@ -18,6 +16,9 @@ namespace kailux
                        mPhysicsSystem(mPhysicsRegistry),
                        mAudioSystem(mAudioRegistry),
                        mEntityFactory(mAssetManager, mPhysicsSystem, mGizmoRegistry),
+                       mSimulationSystem(
+                           mAssetManager, mPhysicsSystem, mAudioSystem, mScriptSystem, mCameraController, mParticleSystem
+                       ),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -47,8 +48,7 @@ namespace kailux
             mOnWarningLog(msg);
         });
         ConfigureAssetManager();
-        ConfigurePhysicsSystem();
-        ConfigureAudioSystem();
+        ConfigureSimulationSystem();
         mScriptSystem.MakeServices(*this);
     }
 
@@ -170,16 +170,6 @@ namespace kailux
             mCameraController.OnKeyReleased(scene, keyReleased->key);
     }
 
-    void Engine::StartSimulation(Scene &scene)
-    {
-        mSimulationStartRequestedAt.reset();
-        scene.UpdateCameras();
-        mPhysicsSystem.SetSimulationState(scene, SimulationState::Running);
-        mAudioSystem.SetSimulationState(scene, SimulationState::Running);
-        mScriptSystem.SetFixedStep(1.f / mPhysicsSystem.GetTickRate());
-        mScriptSystem.SetSimulationState(scene, SimulationState::Running);
-    }
-
     void Engine::CreatePhysicsRegistry()
     {
         mPhysicsRegistry = PhysicsRegistry::create();
@@ -223,32 +213,17 @@ namespace kailux
         });
     }
 
-    void Engine::ConfigurePhysicsSystem()
+    void Engine::ConfigureSimulationSystem()
     {
-        mPhysicsSystem.SetOnInfoLog([this](auto msg)
-        {
-            mOnInfoLog(msg);
-        });
-        mPhysicsSystem.SetOnWarningLog([this](auto msg)
-        {
-            mOnWarningLog(msg);
-        });
-        mPhysicsSystem.SetOnFixedStep([this](auto& scene, float step)
-        {
-           mScriptSystem.FixedUpdate(scene, step);
-        });
-    }
+        const auto onInfoLog{[this](std::string_view message) { mOnInfoLog(message); }};
+        const auto onWarningLog{[this](std::string_view message) { mOnWarningLog(message); }};
 
-    void Engine::ConfigureAudioSystem()
-    {
-        mAudioSystem.SetOnInfoLog([this](auto msg)
-        {
-            mOnInfoLog(msg);
-        });
-        mAudioSystem.SetOnWarningLog([this](auto msg)
-        {
-            mOnWarningLog(msg);
-        });
+        mPhysicsSystem.SetOnInfoLog(onInfoLog);
+        mPhysicsSystem.SetOnWarningLog(onWarningLog);
+        mAudioSystem.SetOnInfoLog(onInfoLog);
+        mAudioSystem.SetOnWarningLog(onWarningLog);
+        mSimulationSystem.SetOnInfoLog(onInfoLog);
+        mSimulationSystem.SetOnWarningLog(onWarningLog);
     }
 
     void Engine::Render(Scene &scene, const Window &window)
@@ -258,32 +233,12 @@ namespace kailux
 
     void Engine::AttachScene(Scene &scene, std::span<const MeshRequest> meshRequests)
     {
-        const bool startSimulation{std::exchange(mStartSimulationOnAttach, false)};
-
-        mPhysicsSystem.AttachToScene(scene);
-        mAudioSystem.AttachToScene(scene);
-        mAssetManager.AttachScene(scene);
-        ScriptSystem::connect(scene);
-        mParticleSystem.Reset();
-
-        mAssetManager.QueueSceneMeshes(scene, meshRequests);
-
-        if (startSimulation)
-            RequestSimulationState(scene, SimulationState::Running);
+        mSimulationSystem.AttachScene(scene, meshRequests);
     }
 
     void Engine::DetachScene(Scene &scene)
     {
-        mSimulationStartRequestedAt.reset();
-        mCameraController.SetBuiltinCameraControl(true);
-        mPhysicsSystem.SetSimulationState(scene, SimulationState::Paused);
-        mScriptSystem.SetSimulationState(scene, SimulationState::Paused);
-        mPhysicsSystem.DestroyAllBodies();
-        mAudioSystem.SetSimulationState(scene, SimulationState::Paused);
-        mAudioSystem.DetachScene(scene);
-        mAssetManager.DetachScene(scene);
-        mParticleSystem.Reset();
-        mCameraController.SetControlledCamera(entt::null, {});
+        mSimulationSystem.DetachScene(scene);
     }
 
     SceneLoadContext Engine::GetSceneLoadContext(const Window &window)
@@ -339,42 +294,12 @@ namespace kailux
 
     bool Engine::RequestSimulationState(Scene &scene, SimulationState state)
     {
-        if (state == SimulationState::Paused)
-        {
-            mSimulationStartRequestedAt.reset();
-            mPhysicsSystem.SetSimulationState(scene, state);
-            mAudioSystem.SetSimulationState(scene, state);
-            mScriptSystem.SetSimulationState(scene, state);
-            return true;
-        }
-
-        if (scene.GetPrimaryCamera() == entt::null)
-        {
-            mOnWarningLog("Cannot start simulation: the scene has no camera");
-            return false;
-        }
-        if (const auto loading{mAssetManager.GetLoadingState(scene)}; !loading.IsReady())
-        {
-            if (!mSimulationStartRequestedAt)
-            {
-                mSimulationStartRequestedAt = clock::now();
-                mOnInfoLog(std::format(
-                    "Scene '{}' waiting to start simulation (mesh jobs pending={}, texture jobs pending={}, "
-                    "transfers pending={}, entities pending upload={})",
-                    scene.GetName(), loading.meshJobsPending, loading.textureJobsPending,
-                    loading.transfersPending, loading.pendingUploads
-                ));
-            }
-            return true;
-        }
-
-        StartSimulation(scene);
-        return true;
+        return mSimulationSystem.RequestSimulationState(scene, state);
     }
 
     bool Engine::IsSceneReady(const Scene &scene) const
     {
-        return mAssetManager.GetLoadingState(scene).IsReady();
+        return mSimulationSystem.IsSceneReady(scene);
     }
 
     entt::entity Engine::SpawnPrimitive(Scene &scene, std::string_view name, MeshType type, const Transform &transform)
@@ -394,39 +319,7 @@ namespace kailux
         KAILUX_PROFILE_CPU(CpuSection::EngineUpdate);
 
         mAssetManager.Update(scene);
-
-        if (mSimulationStartRequestedAt && IsSceneReady(scene))
-        {
-            const auto requestedAt{*mSimulationStartRequestedAt};
-            StartSimulation(scene);
-            mOnInfoLog(std::format("Scene '{}' started simulation after {:.1f} ms",
-                                   scene.GetName(), clock::get_elapsed<float, TimeType::Milliseconds>(requestedAt)));
-        }
-
-        mScriptSystem.BeginFrame(
-            deltaTime,
-            mCameraController.GetScriptInput(scene),
-            std::exchange(mScrollDelta, glm::vec2{0.f})
-        );
-
-        if (mPhysicsSystem.GetSimulationState() == SimulationState::Running)
-        {
-            mPhysicsSystem.Update(scene, deltaTime);
-            mScriptSystem.DispatchContacts(scene, mPhysicsSystem.DrainContactEvents());
-        }
-
-        mScriptSystem.Update(scene, deltaTime);
-
-        scene.Update();
-        mCameraController.Update(scene, deltaTime);
-
-        mAudioSystem.Update(scene, deltaTime);
-
-        mParticleSystem.Update(
-            scene,
-            deltaTime,
-            mPhysicsSystem.GetSimulationState() == SimulationState::Running
-        );
+        mSimulationSystem.Update(scene, deltaTime, std::exchange(mScrollDelta, glm::vec2{0.f}));
     }
 
     bool Engine::AddPhysicsToEntity(Scene& scene, entt::entity entity, PhysicsCreationOptions options)
@@ -481,7 +374,7 @@ namespace kailux
 
     void Engine::SetOnLoadSceneRequest(OnLoadSceneRequest &&callback)
     {
-        mOnLoadSceneRequest = std::move(callback);
+        mSimulationSystem.SetOnLoadSceneRequest(std::move(callback));
     }
 
     void Engine::SetBuiltinCameraControl(bool enabled)

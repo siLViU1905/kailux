@@ -69,6 +69,7 @@ add_library(kailux STATIC
         src/scene/AssetPaths.cpp
         src/scene/SceneCommandQueue.cpp
         src/SimulationView.cpp
+        src/simulation/SimulationSystem.cpp
         src/window/InputSource.cpp
         src/pipeline/GraphicsPipeline.cpp
         src/pipeline/ComputePipeline.cpp

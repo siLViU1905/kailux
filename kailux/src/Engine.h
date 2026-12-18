@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <optional>
 
 #include "Context.h"
@@ -23,6 +22,7 @@
 #include "particles/ParticleSystem.h"
 #include "rendering/Renderer.h"
 #include "scripting/ScriptSystem.h"
+#include "simulation/SimulationSystem.h"
 
 namespace kailux
 {
@@ -151,14 +151,11 @@ namespace kailux
         Engine();
         Engine(Window& window, EngineSpecification specification);
 
-        void StartSimulation(Scene& scene);
-
         void CreatePhysicsRegistry();
         void CreateAudioRegistry(bool enableHrtf);
         void CreateGizmoRegistry();
         void ConfigureAssetManager();
-        void ConfigurePhysicsSystem();
-        void ConfigureAudioSystem();
+        void ConfigureSimulationSystem();
 
         Renderer                                   mRenderer;
         AssetManager                               mAssetManager;
@@ -173,12 +170,10 @@ namespace kailux
         EntityFactory                                mEntityFactory;
 
         CameraController                           mCameraController;
-        std::optional<std::chrono::steady_clock::time_point> mSimulationStartRequestedAt;
-        bool                                       mStartSimulationOnAttach{};
         glm::vec2                                  mScrollDelta{0.f};
-        OnLoadSceneRequest                         mOnLoadSceneRequest;
 
         ParticleSystem                             mParticleSystem;
+        SimulationSystem                           mSimulationSystem;
 
         OnLog                                      mOnInfoLog;
         OnLog                                      mOnWarningLog;
