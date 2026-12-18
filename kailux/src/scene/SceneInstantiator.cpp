@@ -62,11 +62,10 @@ namespace kailux::scene_instantiator
             if (record.id != kNoEntity)
                 remap.emplace(record.id, entity);
 
-            const GizmoRegistry& gizmoRegistry = context.gizmoRegistry;
             if (record.light)
             {
                 GizmoComponent gizmo{
-                    gizmoRegistry.GetBuiltins().pointLight,
+                    context.gizmos.pointLight,
                     0.5f,
                     glm::vec4(glm::vec3(record.light->colorAndEnabled), 1.f)
                 };
@@ -98,7 +97,7 @@ namespace kailux::scene_instantiator
                     scene.SetLocalTransform(entity, {record.camera->position});
 
                 const GizmoComponent gizmo{
-                    gizmoRegistry.GetBuiltins().camera,
+                    context.gizmos.camera,
                     0.5f,
                     {1.f, 1.f, 1.f, 1.f}
                 };
@@ -118,7 +117,7 @@ namespace kailux::scene_instantiator
             if (record.audio)
             {
                 const GizmoComponent gizmo{
-                    gizmoRegistry.GetBuiltins().audioSource,
+                    context.gizmos.audioSource,
                     0.5f,
                     {1.f, 1.f, 1.f, 1.f}
                 };
@@ -135,7 +134,7 @@ namespace kailux::scene_instantiator
             if (record.particles)
             {
                 const GizmoComponent gizmo{
-                    gizmoRegistry.GetBuiltins().particleEmitter,
+                    context.gizmos.particleEmitter,
                     0.5f,
                     {1.f, 1.f, 1.f, 1.f}
                 };

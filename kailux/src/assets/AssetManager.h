@@ -1,7 +1,6 @@
 #pragma once
 
 #include <filesystem>
-#include <functional>
 #include <future>
 #include <span>
 #include <string_view>
@@ -46,12 +45,10 @@ namespace kailux
         const TextureRegistry &GetTextureRegistry() const;
         TransferManager       &GetTransferManager();
 
-        AssetPipeline::PendingQueue &GetPendingMeshDataQueue();
         void QueueSceneMeshes(const Scene &scene, std::span<const MeshRequest> meshRequests);
         void RequestMesh(const Scene &scene, const MeshRequest &request);
-        void HandleMeshDragDrop(const std::filesystem::path &path, std::reference_wrapper<ThreadDispatcher> threadDispatcher);
+        void ImportMesh(const Scene &scene, const std::filesystem::path &path);
         void UnregisterMesh(Scene &scene, entt::entity entity);
-        void UnregisterMaterial(MaterialHandle handle);
 
         void        SetMaterialTexture(Scene &scene, entt::entity entity, TextureType type, const std::filesystem::path &path);
         ImTextureID GetMaterialTexturePreview(const Scene &scene, entt::entity entity, TextureType type);
@@ -75,9 +72,9 @@ namespace kailux
         };
 
         static AssetPipeline::PendingMeshData make_pending_mesh(const Scene &scene, const MeshRequest &request);
-        void QueueMesh(AssetPipeline::PendingMeshData pending, ThreadDispatcher *dispatcher);
         void PollMeshJobs();
         void CompleteMesh(AssetPipeline::PendingMeshData pending, mesh_loader::LoadResult result);
+        void UnregisterMaterial(MaterialHandle handle);
         void OnTextureSlotsFreed(std::span<const uint32_t> textureSlots);
 
         Renderer                      &mRenderer;

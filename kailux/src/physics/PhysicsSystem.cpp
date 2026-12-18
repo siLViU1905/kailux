@@ -157,6 +157,11 @@ namespace kailux
         mPhysicsRegistry.get().UpdateBodyScale(handle, scale);
     }
 
+    void PhysicsSystem::UpdateBodyMass(BodyHandle handle, float mass)
+    {
+        mPhysicsRegistry.get().SetBodyMass(handle, mass);
+    }
+
     PhysicsSystem::UploadResult PhysicsSystem::UploadPhysicsBodyDataToRegistry(const PhysicsBodyInfo& data)
     {
         auto t = clock::now();

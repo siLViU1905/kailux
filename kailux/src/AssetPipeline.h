@@ -1,5 +1,6 @@
 #pragma once
 #include <bit>
+#include <functional>
 
 #include "mesh/MeshRegistry.h"
 #include "physics/PhysicsRegistry.h"
@@ -59,11 +60,7 @@ namespace kailux
 
         bool IsIdle() const;
 
-        using PendingQueue = Queue<
-            PendingMeshData,
-            std::bit_ceil(static_cast<size_t>(details::kMaxMeshes))
-        >;
-        PendingQueue &GetPendingQueue();
+        void EnqueueMesh(PendingMeshData &&pending);
 
         bool IsCached(const std::filesystem::path &path) const;
 
@@ -77,6 +74,11 @@ namespace kailux
         void SetOnAttachPhysics(OnAttachPhysics &&callback);
 
     private:
+        using PendingQueue = Queue<
+            PendingMeshData,
+            std::bit_ceil(static_cast<size_t>(details::kMaxMeshes))
+        >;
+
         struct CompleteUpload
         {
             SceneId                   scene{kInvalidSceneId};

@@ -1,31 +1,37 @@
 #pragma once
 
-#include <optional>
-
-#include "Context.h"
-#include "window/Event.h"
+#include <filesystem>
+#include <functional>
+#include <span>
+#include <string_view>
 
 #include <entt/entt.hpp>
+#include <glm/glm.hpp>
+#include <imgui.h>
 
-#include "assets/AssetManager.h"
-#include "scene/EntityFactory.h"
-#include "scene/Scene.h"
-#include "scene/SceneInstantiator.h"
-#include "physics/PhysicsRegistry.h"
-#include "physics/PhysicsSystem.h"
-#include "utilities/ThreadDispatcher.h"
 #include "EngineSpecification.h"
+#include "assets/AssetManager.h"
+#include "audio/AudioRegistry.h"
 #include "audio/AudioSystem.h"
 #include "camera/CameraController.h"
-#include "components/gpu/CameraData.h"
 #include "gizmo/GizmoRegistry.h"
 #include "particles/ParticleSystem.h"
+#include "physics/PhysicsRegistry.h"
+#include "physics/PhysicsSystem.h"
 #include "rendering/Renderer.h"
+#include "scene/EntityFactory.h"
+#include "scene/SceneInstantiator.h"
 #include "scripting/ScriptSystem.h"
 #include "simulation/SimulationSystem.h"
+#include "window/Event.h"
 
 namespace kailux
 {
+    class Context;
+    class Scene;
+    class ThreadDispatcher;
+    class Window;
+
     class Engine
     {
     public:
@@ -33,52 +39,25 @@ namespace kailux
         Engine& operator=(const Engine&) = delete;
         Engine(Engine&&) = delete;
         Engine& operator=(Engine&&) = delete;
-
         ~Engine();
 
-        static Engine create(Window& window, EngineSpecification specification);
+        static Engine create(Window &window, EngineSpecification specification);
 
-        using OnImGuiRender = std::move_only_function<void(Scene&)>;
-        void SetOnImGuiRender(OnImGuiRender&& callback);
-
-        CameraData GetCameraData(Scene& scene) const;
-
-        void SetSceneViewExtent(glm::ivec2 extent);
-        void SetSimulationViewExtent(glm::ivec2 extent);
-        void SetSimulationViewActive(bool active);
-        void SetControlledCamera(entt::entity camera, InputSource source);
-        void ToggleMouseLook(Scene &scene);
-
-        void WaitIdle() const;
-
-        AssetPipeline::PendingQueue &GetPendingMeshDataQueue();
-
-        void HandleMeshDragDrop(const std::filesystem::path& path, std::reference_wrapper<ThreadDispatcher> threadDispatcher);
-
-        void UnregisterMesh(Scene &scene, entt::entity entity);
-        void UnregisterMaterial(MaterialHandle handle);
-
-        void        SetMaterialTexture(Scene &scene, entt::entity entity, TextureType type, const std::filesystem::path &path);
-        ImTextureID GetMaterialTexturePreview(const Scene &scene, entt::entity entity, TextureType type);
-
-        ImTextureID GetAssetBrowserDirectoryTextureId() const;
-        ImTextureID GetAssetBrowserFileTextureId() const;
-        ImTextureID GetSceneTextureId() const;
-        glm::ivec2  GetSceneViewExtent() const;
-        ImTextureID GetSimulationTextureId() const;
-
-        void OnEvent(Scene &scene, const Event& event, Window& window);
+        void OnEvent(Scene &scene, const Event &event);
         void Update(Scene &scene, float deltaTime);
         void Render(Scene &scene, const Window &window);
+        void WaitIdle() const;
 
+        SceneLoadContext GetSceneLoadContext() const;
         void AttachScene(Scene &scene, std::span<const MeshRequest> meshRequests);
         void DetachScene(Scene &scene);
+        bool RequestSceneLoad(const std::filesystem::path &path);
+        bool RequestSimulationState(Scene &scene, SimulationState state);
+        bool IsSceneReady(const Scene &scene) const;
 
-        SceneLoadContext GetSceneLoadContext(const Window &window);
-
-        decltype(auto) GetContext(this auto&& self)
+        decltype(auto) GetEntityFactory(this auto&& self)
         {
-            return self.mRenderer.GetContext();
+            return (self.mEntityFactory);
         }
 
         decltype(auto) GetPhysicsSystem(this auto&& self)
@@ -91,92 +70,68 @@ namespace kailux
             return (self.mAudioSystem);
         }
 
-        using OnLog = std::move_only_function<void(std::string_view)>;
-        void SetOnInfoLog(OnLog&& callback);
-        void SetOnWarningLog(OnLog&& callback);
-        void SetOnErrorLog(OnLog&& callback);
+        void EmitParticles(const glm::vec3 &position, const ParticleBurst &burst);
+
+        void SetThreadDispatcher(ThreadDispatcher &dispatcher);
+        void QueuePrimitive(const Scene &scene, MeshType type);
+        void ImportMesh(const Scene &scene, const std::filesystem::path &path);
+        void UnregisterMesh(Scene &scene, entt::entity entity);
+        void SetMaterialTexture(Scene &scene, entt::entity entity, TextureType type, const std::filesystem::path &path);
+        ImTextureID GetMaterialTexturePreview(const Scene &scene, entt::entity entity, TextureType type);
+        ImTextureID GetAssetBrowserDirectoryTextureId() const;
+        ImTextureID GetAssetBrowserFileTextureId() const;
+
+        CameraData GetCameraData(Scene &scene) const;
+        void SetControlledCamera(entt::entity camera, InputSource source);
+        void SetBuiltinCameraControl(bool enabled);
+        void ToggleMouseLook(Scene &scene);
+
+        const Context &GetContext() const;
+        void SetRenderScale(float scale);
+        void SetSceneViewExtent(glm::ivec2 extent);
+        void SetSimulationViewExtent(glm::ivec2 extent);
+        void SetSimulationViewActive(bool active);
+        glm::ivec2  GetSceneViewExtent() const;
+        ImTextureID GetSceneTextureId() const;
+        ImTextureID GetSimulationTextureId() const;
 
         void SetSceneViewportMousePos(uint32_t x, uint32_t y);
         void SetSelectedEntity(uint32_t entity);
-
         uint32_t GetPickedEntity() const;
 
-        void UpdateBodyType(BodyHandle handle, PhysicsBodyType type);
-        void UpdateBodyScale(BodyHandle handle, const glm::vec3& scale);
-        void UpdateBodyMass(BodyHandle handle, float mass);
-
-        bool RequestSimulationState(Scene &scene, SimulationState state);
-
-        bool IsSceneReady(const Scene& scene) const;
-
-        entt::entity SpawnPrimitive(
-            Scene &scene,
-            std::string_view name,
-            MeshType type,
-            const Transform &transform
-        );
-        entt::entity SpawnMesh(
-            Scene &scene,
-            const std::filesystem::path &path,
-            std::string_view name,
-            const Transform &transform,
-            std::optional<PhysicsCreationOptions> physics
-        );
-
-        bool AddPhysicsToEntity(Scene &scene, entt::entity entity, PhysicsCreationOptions options);
-
-        void AddLightEntity(Scene& scene, LightType type);
-        void AddCameraEntity(Scene& scene, int width, int height);
-
-        void AddAudioSourceEntity(Scene& scene);
-        bool AddAudioSourceToEntity(Scene& scene, entt::entity entity);
-
-        void AddParticleEmitterEntity(Scene& scene, const ParticleEmitterSettings& settings = {});
-        bool AddParticleEmitterToEntity(Scene& scene, entt::entity entity, const ParticleEmitterSettings& settings = {});
-        void EmitParticles(const glm::vec3& position, const ParticleBurst& burst);
-
-        void SetRenderScale(float scale);
-
-        void SetThreadDispatcher(ThreadDispatcher& dispatcher);
-
-        using OnLoadSceneRequest = std::move_only_function<bool(const std::filesystem::path&)>;
-        void SetOnLoadSceneRequest(OnLoadSceneRequest&& callback);
-
-        void SetBuiltinCameraControl(bool enabled);
-        bool GetBuiltinCameraControl() const;
-
-        friend class ScriptServices;
+        using OnImGuiRender = Renderer::OnImGuiRender;
+        using OnLoadSceneRequest = SimulationSystem::OnLoadSceneRequest;
+        using OnLog = std::move_only_function<void(std::string_view)>;
+        void SetOnImGuiRender(OnImGuiRender &&callback);
+        void SetOnLoadSceneRequest(OnLoadSceneRequest &&callback);
+        void SetOnInfoLog(OnLog &&callback);
+        void SetOnWarningLog(OnLog &&callback);
 
     private:
         Engine();
-        Engine(Window& window, EngineSpecification specification);
+        Engine(Window &window, EngineSpecification specification);
 
-        void CreatePhysicsRegistry();
-        void CreateAudioRegistry(bool enableHrtf);
         void CreateGizmoRegistry();
+        void ConfigureLogging();
         void ConfigureAssetManager();
-        void ConfigureSimulationSystem();
 
-        Renderer                                   mRenderer;
-        AssetManager                               mAssetManager;
+        Renderer     mRenderer;
+        AssetManager mAssetManager;
 
-        PhysicsRegistry                            mPhysicsRegistry;
-        AudioRegistry                              mAudioRegistry;
-        GizmoRegistry                              mGizmoRegistry;
+        PhysicsRegistry mPhysicsRegistry;
+        AudioRegistry   mAudioRegistry;
+        GizmoRegistry   mGizmoRegistry;
 
-        PhysicsSystem                                mPhysicsSystem;
-        AudioSystem                                  mAudioSystem;
-        ScriptSystem                                 mScriptSystem;
-        EntityFactory                                mEntityFactory;
+        PhysicsSystem    mPhysicsSystem;
+        AudioSystem      mAudioSystem;
+        ScriptSystem     mScriptSystem;
+        EntityFactory    mEntityFactory;
+        CameraController mCameraController;
+        ParticleSystem   mParticleSystem;
+        SimulationSystem mSimulationSystem;
 
-        CameraController                           mCameraController;
-        glm::vec2                                  mScrollDelta{0.f};
-
-        ParticleSystem                             mParticleSystem;
-        SimulationSystem                           mSimulationSystem;
-
-        OnLog                                      mOnInfoLog;
-        OnLog                                      mOnWarningLog;
-        OnLog                                      mOnErrorLog;
+        glm::vec2 mScrollDelta{0.f};
+        OnLog     mOnInfoLog;
+        OnLog     mOnWarningLog;
     };
 }

@@ -4,6 +4,8 @@
 #include <chrono>
 #include <format>
 #include <memory>
+#include <optional>
+#include <string>
 #include <unordered_set>
 #include <utility>
 
@@ -148,31 +150,27 @@ namespace kailux
                 if (auto data = mesh_loader::load(pending.path))
                     pending.data = std::move(*data);
 
-            mAssetPipeline.GetPendingQueue().Push(std::move(pending));
+            mAssetPipeline.EnqueueMesh(std::move(pending));
         }
     }
 
     void AssetManager::RequestMesh(const Scene &scene, const MeshRequest &request)
     {
-        QueueMesh(make_pending_mesh(scene, request), pThreadDispatcher);
-    }
-
-    void AssetManager::QueueMesh(AssetPipeline::PendingMeshData pending, ThreadDispatcher *dispatcher)
-    {
+        auto pending{make_pending_mesh(scene, request)};
         if (pending.type != MeshType::Loaded || mAssetPipeline.IsCached(pending.path))
         {
-            mAssetPipeline.GetPendingQueue().Push(std::move(pending));
+            mAssetPipeline.EnqueueMesh(std::move(pending));
             return;
         }
 
-        if (!dispatcher)
+        if (!pThreadDispatcher)
         {
             auto result{mesh_loader::load(pending.path)};
             CompleteMesh(std::move(pending), std::move(result));
             return;
         }
 
-        auto result{dispatcher->Enqueue([path = pending.path]()
+        auto result{pThreadDispatcher->Enqueue([path = pending.path]()
         {
             return mesh_loader::load(path);
         })};
@@ -201,7 +199,7 @@ namespace kailux
             return;
         }
         pending.data = std::move(*result);
-        mAssetPipeline.GetPendingQueue().Push(std::move(pending));
+        mAssetPipeline.EnqueueMesh(std::move(pending));
     }
 
     void AssetManager::SetThreadDispatcher(ThreadDispatcher &dispatcher)
@@ -210,12 +208,7 @@ namespace kailux
         mMaterialTextureSystem.SetThreadDispatcher(pThreadDispatcher);
     }
 
-    AssetPipeline::PendingQueue &AssetManager::GetPendingMeshDataQueue()
-    {
-        return mAssetPipeline.GetPendingQueue();
-    }
-
-    void AssetManager::HandleMeshDragDrop(const std::filesystem::path &path, std::reference_wrapper<ThreadDispatcher> threadDispatcher)
+    void AssetManager::ImportMesh(const Scene &scene, const std::filesystem::path &path)
     {
         std::optional<std::string> pathStr;
         if (std::filesystem::is_directory(path))
@@ -232,10 +225,9 @@ namespace kailux
             return;
         }
 
-        AssetPipeline::PendingMeshData pending;
-        pending.path = std::move(*pathStr);
-        pending.type = MeshType::Loaded;
-        QueueMesh(std::move(pending), std::addressof(threadDispatcher.get()));
+        MeshRequest request;
+        request.record = {std::move(*pathStr), MeshType::Loaded};
+        RequestMesh(scene, request);
     }
 
     void AssetManager::UnregisterMesh(Scene &scene, entt::entity entity)

@@ -1,5 +1,6 @@
 #include "AssetPipeline.h"
 
+#include <utility>
 #include <glm/gtx/matrix_decompose.hpp>
 
 #include "scene/Scene.h"
@@ -25,9 +26,9 @@ namespace kailux
     {
     }
 
-    AssetPipeline::PendingQueue &AssetPipeline::GetPendingQueue()
+    void AssetPipeline::EnqueueMesh(PendingMeshData &&pending)
     {
-        return mPendingMeshData;
+        mPendingMeshData.Push(std::move(pending));
     }
 
     void AssetPipeline::SetOnInfoLog(OnLog &&callback)

@@ -43,40 +43,32 @@ namespace kailux
 
         void SceneCommandExecutor::operator()(scene_commands::SpawnPrimitive &command) const
         {
-            engine.GetPendingMeshDataQueue().Emplace(
-                    entt::null,
-                    "",
-                    mesh_loader::LoadData{},
-                    "",
-                    Transform{},
-                    MeshMaterialData{},
-                    command.type
-                );
+            engine.QueuePrimitive(scene, command.type);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::ImportMesh &command) const
         {
-            engine.HandleMeshDragDrop(command.path, application.GetThreadDispatcher());
+            engine.ImportMesh(scene, command.path);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::SpawnLight &command) const
         {
-            engine.AddLightEntity(scene, command.type);
+            engine.GetEntityFactory().AddLightEntity(scene, command.type);
         }
 
-        void SceneCommandExecutor::operator()(scene_commands::SpawnCamera &command) const
+        void SceneCommandExecutor::operator()(scene_commands::SpawnCamera &) const
         {
-            engine.AddCameraEntity(scene, command.extent.x, command.extent.y);
+            engine.GetEntityFactory().AddCameraEntity(scene);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::SpawnAudioSource &) const
         {
-            engine.AddAudioSourceEntity(scene);
+            engine.GetEntityFactory().AddAudioSourceEntity(scene);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::SpawnParticleEmitter &) const
         {
-            engine.AddParticleEmitterEntity(scene);
+            engine.GetEntityFactory().AddParticleEmitterEntity(scene, {});
         }
 
         void SceneCommandExecutor::operator()(scene_commands::DeleteEntity &command) const
@@ -114,7 +106,7 @@ namespace kailux
             scene.SetLocalTransform(command.entity, command.transform);
             if (command.syncBodyScale)
                 if (const auto *physics{registry.try_get<PhysicsComponent>(command.entity)})
-                    engine.UpdateBodyScale(physics->handle, command.transform.scale);
+                    engine.GetPhysicsSystem().UpdateBodyScale(physics->handle, command.transform.scale);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::AddPhysics &command) const
@@ -122,7 +114,7 @@ namespace kailux
             if (!Registry().valid(command.entity))
                 return;
 
-            engine.AddPhysicsToEntity(scene, command.entity, command.options);
+            engine.GetEntityFactory().AddPhysicsToEntity(scene, command.entity, command.options);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::AddAudioSource &command) const
@@ -130,7 +122,7 @@ namespace kailux
             if (!Registry().valid(command.entity))
                 return;
 
-            engine.AddAudioSourceToEntity(scene, command.entity);
+            engine.GetEntityFactory().AddAudioSourceToEntity(scene, command.entity);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::RemoveAudioSource &command) const
@@ -143,7 +135,7 @@ namespace kailux
             if (!Registry().valid(command.entity))
                 return;
 
-            engine.AddParticleEmitterToEntity(scene, command.entity);
+            engine.GetEntityFactory().AddParticleEmitterToEntity(scene, command.entity, {});
         }
 
         void SceneCommandExecutor::operator()(scene_commands::RemoveParticleEmitter &command) const
@@ -162,7 +154,7 @@ namespace kailux
                 return;
 
             physics->type = command.type;
-            engine.UpdateBodyType(physics->handle, command.type);
+            engine.GetPhysicsSystem().UpdateBodyType(physics->handle, command.type);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::SetBodyMass &command) const
@@ -177,7 +169,7 @@ namespace kailux
 
             physics->mass = command.mass;
             if (command.commit)
-                engine.UpdateBodyMass(physics->handle, command.mass);
+                engine.GetPhysicsSystem().UpdateBodyMass(physics->handle, command.mass);
         }
 
         void SceneCommandExecutor::operator()(scene_commands::SetMaterialTexture &command) const

@@ -25,6 +25,7 @@ namespace kailux
 
         bool UpdateBodyType(BodyHandle handle, PhysicsBodyType type);
         void UpdateBodyScale(BodyHandle handle, const glm::vec3& scale);
+        void UpdateBodyMass(BodyHandle handle, float mass);
 
         using OnLog = std::move_only_function<void(std::string_view)>;
         void SetOnInfoLog(OnLog&& callback);
