@@ -4,10 +4,6 @@
 #include <optional>
 
 #include "Context.h"
-#include "descriptor/DescriptorLayout.h"
-#include "Swapchain.h"
-#include "FrameData.h"
-#include "imgui_backend/ImGuiBackend.h"
 #include "window/Event.h"
 
 #include "mesh/MeshRegistry.h"
@@ -17,7 +13,6 @@
 #include "scene/Scene.h"
 #include "scene/SceneInstantiator.h"
 #include "TransferManager.h"
-#include "passes/MainPass.h"
 #include "physics/PhysicsRegistry.h"
 #include "physics/PhysicsSystem.h"
 #include "utilities/Queue.h"
@@ -29,8 +24,7 @@
 #include "components/gpu/CameraData.h"
 #include "gizmo/GizmoRegistry.h"
 #include "particles/ParticleSystem.h"
-#include "rendering/FrameRenderer.h"
-#include "rendering/ViewManager.h"
+#include "rendering/Renderer.h"
 #include "scripting/ScriptSystem.h"
 #include "texture/MaterialTextureSystem.h"
 
@@ -88,7 +82,7 @@ namespace kailux
 
         decltype(auto) GetContext(this auto&& self)
         {
-            return (self.mContext);
+            return self.mRenderer.GetContext();
         }
 
         decltype(auto) GetPhysicsSystem(this auto&& self)
@@ -166,37 +160,19 @@ namespace kailux
 
         void StartSimulation(Scene& scene);
 
-        void CreateRenderingContext(Window& window);
         void CreateTransferManager();
         void CreateMeshRegistry();
         void CreateTextureRegistry();
         void CreatePhysicsRegistry();
-        void CreateAudioRegistry();
+        void CreateAudioRegistry(bool enableHrtf);
         void CreateGizmoRegistry();
         void ConfigureAssetPipeline();
         void ConfigureMaterialTextureSystem();
         void ConfigurePhysicsSystem();
         void ConfigureAudioSystem();
-        void CreateParticleSystem();
-        void CreateImGui(Window& window);
-
-        void SeedDefaultTextures();
-        void ResetTextureDescriptors(std::span<const uint32_t> textureSlots);
         void OnTextureSlotsFreed(std::span<const uint32_t> textureSlots);
 
-        void CheckRuntimePresentSupport() const;
-
-        bool IsEditor() const;
-        bool UsesImGui() const;
-
-        void Submit(const FrameData &frame, vk::Semaphore imageAvailableSemaphore, vk::Semaphore renderFinishedSemaphore) const;
-        void RecreateSwapchainResources(const Window& window);
-
-        EngineSpecification                        mSpecification;
-        Context                                    mContext;
-        Swapchain                                  mSwapchain;
-        ImGuiBackend                               mImGuiBackend;
-
+        Renderer                                   mRenderer;
         TransferManager                            mTransferManager;
 
         MeshRegistry                               mMeshRegistry;
@@ -205,14 +181,12 @@ namespace kailux
         AudioRegistry                              mAudioRegistry;
         GizmoRegistry                              mGizmoRegistry;
 
-        std::array<FrameData, details::kFramesInFlight> mFrames;
         AssetPipeline                                mAssetPipeline;
         PhysicsSystem                                mPhysicsSystem;
         AudioSystem                                  mAudioSystem;
         ScriptSystem                                 mScriptSystem;
         DeferredResourceEraser<details::kFramesInFlight + 1> mDeferredResourceEraser;
         MaterialTextureSystem                                mMaterialTextureSystem;
-        uint32_t                                   mCurrentFrame;
 
         CameraController                           mCameraController;
         std::optional<std::chrono::steady_clock::time_point> mSimulationStartRequestedAt;
@@ -221,9 +195,7 @@ namespace kailux
         ThreadDispatcher*                          pThreadDispatcher{};
         OnLoadSceneRequest                         mOnLoadSceneRequest;
 
-        ViewManager                                mViewManager;
         ParticleSystem                             mParticleSystem;
-        FrameRenderer                              mFrameRenderer;
 
         OnLog                                      mOnInfoLog;
         OnLog                                      mOnWarningLog;

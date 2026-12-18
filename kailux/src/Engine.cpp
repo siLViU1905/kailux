@@ -13,7 +13,6 @@
 #include "Log.h"
 #include "command/OneTimeCommand.h"
 #include "components/entt/CachedPhysicsData.h"
-#include "Camera.h"
 #include "components/entt/HierarchyComponent.h"
 #include "components/entt/MeshComponent.h"
 #include "components/entt/NativeScriptComponent.h"
@@ -22,19 +21,15 @@
 #include "components/entt/PhysicsControlComponent.h"
 #include "components/entt/TagComponent.h"
 #include "components/gpu/CameraData.h"
-#include "texture/TextureAllocator.h"
+#include "imgui_backend/ImGuiBackend.h"
 #include "profiling/Profiling.h"
 
 namespace kailux
 {
-    Engine::Engine() : mAssetPipeline(mContext, mMeshRegistry, mTextureRegistry, mTransferManager, mFrames),
+    Engine::Engine() : mAssetPipeline(mRenderer.GetContext(), mMeshRegistry, mTextureRegistry, mTransferManager, mRenderer.GetFrames()),
                        mPhysicsSystem(mPhysicsRegistry),
                        mAudioSystem(mAudioRegistry),
-                       mMaterialTextureSystem(mContext, mTextureRegistry, mTransferManager, mFrames, mDeferredResourceEraser),
-                       mCurrentFrame(0),
-                       mViewManager(mContext, mSwapchain, mFrames),
-                       mFrameRenderer(mContext, mSwapchain, mFrames, mViewManager, mImGuiBackend,
-                                      mMeshRegistry, mTextureRegistry, mGizmoRegistry, mParticleSystem),
+                       mMaterialTextureSystem(mRenderer.GetContext(), mTextureRegistry, mTransferManager, mRenderer.GetFrames(), mDeferredResourceEraser),
                        mOnInfoLog([](auto message) { log::file.Info("{}", message); }),
                        mOnWarningLog([](auto message) { log::file.Warning("{}", message); }),
                        mOnErrorLog([](auto message) { log::file.Error("{}", message); })
@@ -43,54 +38,31 @@ namespace kailux
 
     Engine::Engine(Window &window, EngineSpecification specification) : Engine()
     {
-        mSpecification = specification;
-        if (mSpecification.renderMode == RenderMode::Editor)
-            mSpecification.useImgui = true;
+        mRenderer.SetOnWarningLog([this](auto msg)
+        {
+            mOnWarningLog(msg);
+        });
+        mRenderer.Initialize(window, specification, mMeshRegistry, mTextureRegistry, mGizmoRegistry, mParticleSystem);
 
-        CreateRenderingContext(window);
-        if (!IsEditor())
-            CheckRuntimePresentSupport();
-
-        OneTimeCommand::create_command_pools(mContext);
-        mFrameRenderer.CreateGraphicsPasses();
         CreateTransferManager();
         CreateMeshRegistry();
         CreateTextureRegistry();
         CreatePhysicsRegistry();
-        CreateAudioRegistry();
+        CreateAudioRegistry(specification.enableHrtf);
         CreateGizmoRegistry();
-        mFrameRenderer.CreateComputePasses();
 
-        mViewManager.CreateViews(mSpecification.renderMode);
-        mFrameRenderer.CreateFrameResources();
-
-        SeedDefaultTextures();
-
-        if (UsesImGui())
-            CreateImGui(window);
-        if (IsEditor())
-            mViewManager.AcquireViewTextureIds();
+        mRenderer.CreateFrameResources(window, mTextureRegistry, mParticleSystem);
 
         ConfigureAssetPipeline();
         ConfigureMaterialTextureSystem();
         ConfigurePhysicsSystem();
         ConfigureAudioSystem();
-        CreateParticleSystem();
         mScriptSystem.MakeServices(*this);
-
-        KAILUX_PROFILE_GPU_INIT(mContext);
     }
 
     Engine::~Engine()
     {
-        if (mContext.GetDevice())
-        {
-            WaitIdle();
-            KAILUX_PROFILE_GPU_SHUTDOWN();
-            mTransferManager.Clear();
-            mFrames = {};
-            OneTimeCommand::destroy_command_pools();
-        }
+        mRenderer.Shutdown(mTransferManager);
     }
 
     Engine Engine::create(Window &window, EngineSpecification specification)
@@ -100,28 +72,27 @@ namespace kailux
 
     void Engine::SetOnImGuiRender(OnImGuiRender &&callback)
     {
-        mFrameRenderer.SetOnImGuiRender(std::move(callback));
+        mRenderer.SetOnImGuiRender(std::move(callback));
     }
 
     CameraData Engine::GetCameraData(Scene& scene) const
     {
-        const auto &sceneView{mViewManager.GetSceneView(mCurrentFrame)};
-        return camera::build_camera_data(scene, scene.GetSceneCamera(), sceneView.GetExtent());
+        return mRenderer.GetCameraData(scene);
     }
 
     void Engine::SetSceneViewExtent(glm::ivec2 extent)
     {
-        mViewManager.SetSceneViewExtent(extent);
+        mRenderer.SetSceneViewExtent(extent);
     }
 
     void Engine::SetSimulationViewExtent(glm::ivec2 extent)
     {
-        mViewManager.SetSimulationViewExtent(extent);
+        mRenderer.SetSimulationViewExtent(extent);
     }
 
     void Engine::SetSimulationViewActive(bool active)
     {
-        mViewManager.SetSimulationViewActive(active);
+        mRenderer.SetSimulationViewActive(active);
     }
 
     void Engine::SetControlledCamera(entt::entity camera, InputSource source)
@@ -136,7 +107,7 @@ namespace kailux
 
     void Engine::WaitIdle() const
     {
-        mContext.GetDevice().waitIdle();
+        mRenderer.WaitIdle();
     }
 
     AssetPipeline::PendingQueue &Engine::GetPendingMeshDataQueue()
@@ -238,7 +209,7 @@ namespace kailux
 
     ImTextureID Engine::GetMaterialTexturePreview(const Scene &scene, entt::entity entity, TextureType type)
     {
-        if (!UsesImGui())
+        if (!mRenderer.UsesImGui())
             return {};
         return mMaterialTextureSystem.GetPreview(scene, entity, type);
     }
@@ -255,17 +226,17 @@ namespace kailux
 
     ImTextureID Engine::GetSceneTextureId() const
     {
-        return mViewManager.GetSceneView(mCurrentFrame).GetTextureId();
+        return mRenderer.GetSceneTextureId();
     }
 
     glm::ivec2 Engine::GetSceneViewExtent() const
     {
-        return mViewManager.GetSceneViewExtent();
+        return mRenderer.GetSceneViewExtent();
     }
 
     ImTextureID Engine::GetSimulationTextureId() const
     {
-        return mViewManager.GetSimulationView(mCurrentFrame).GetTextureId();
+        return mRenderer.GetSimulationTextureId();
     }
 
     void Engine::OnEvent(Scene &scene, const Event &event, Window &window)
@@ -290,12 +261,6 @@ namespace kailux
         mScriptSystem.SetSimulationState(scene, SimulationState::Running);
     }
 
-    void Engine::CreateRenderingContext(Window &window)
-    {
-        mContext = Context::create(window);
-        mSwapchain = Swapchain::create(window, mContext, ViewManager::kSceneSamples);
-    }
-
     void Engine::CreateTransferManager()
     {
         mTransferManager = TransferManager::create();
@@ -304,15 +269,15 @@ namespace kailux
     void Engine::CreateMeshRegistry()
     {
         std::vector<Buffer> stagingBuffers;
-        auto otc = OneTimeCommand::create(mContext);
-        mMeshRegistry = MeshRegistry::create(mContext, otc.GetCommandBuffer(), stagingBuffers);
-        otc.Submit(mContext);
+        auto otc = OneTimeCommand::create(GetContext());
+        mMeshRegistry = MeshRegistry::create(GetContext(), otc.GetCommandBuffer(), stagingBuffers);
+        otc.Submit(GetContext());
     }
 
     void Engine::CreateTextureRegistry()
     {
         mTextureRegistry = TextureRegistry::create(
-            mContext,
+            GetContext(),
             kDirectoryIconPath,
             kFileIconPath
         );
@@ -323,17 +288,17 @@ namespace kailux
         mPhysicsRegistry = PhysicsRegistry::create();
     }
 
-    void Engine::CreateAudioRegistry()
+    void Engine::CreateAudioRegistry(bool enableHrtf)
     {
-        mAudioRegistry = AudioRegistry::create(mSpecification.enableHrtf);
+        mAudioRegistry = AudioRegistry::create(enableHrtf);
     }
 
     void Engine::CreateGizmoRegistry()
     {
         std::vector<Buffer> stagingBuffers;
-        auto otc = OneTimeCommand::create(mContext);
-        mGizmoRegistry = GizmoRegistry::create(mContext, otc.GetCommandBuffer(), stagingBuffers);
-        otc.Submit(mContext);
+        auto otc = OneTimeCommand::create(GetContext());
+        mGizmoRegistry = GizmoRegistry::create(GetContext(), otc.GetCommandBuffer(), stagingBuffers);
+        otc.Submit(GetContext());
     }
 
     void Engine::ConfigureAssetPipeline()
@@ -401,170 +366,15 @@ namespace kailux
         });
     }
 
-    void Engine::CreateParticleSystem()
-    {
-        mParticleSystem = ParticleSystem::create(mContext, mSwapchain, mFrames);
-    }
-
-    void Engine::CreateImGui(Window &window)
-    {
-        mImGuiBackend = ImGuiBackend::create(window, mContext, mSwapchain, ViewManager::kSceneSamples);
-    }
-
-    void Engine::SeedDefaultTextures()
-    {
-        std::vector<DescriptorSetUpdateInfo> writes;
-        auto liveTextures = mTextureRegistry.GetLiveTexures();
-        writes.reserve(liveTextures.size());
-
-        for (const auto& live : liveTextures)
-        {
-            const Texture& tex = live.texture;
-            writes.emplace_back(
-                MainPass::kMeshTextureBindStart,
-                live.slot,
-                DescriptorSetImageInfo(
-                    tex.GetSampler(),
-                    tex.GetImageView(),
-                    vk::ImageLayout::eShaderReadOnlyOptimal,
-                    1
-                )
-            );
-        }
-
-        for (const auto& frame : mFrames)
-            frame.GetMeshDescriptorSet().UpdateInfo(mContext, writes);
-    }
-
-    void Engine::ResetTextureDescriptors(std::span<const uint32_t> textureSlots)
-    {
-        if (textureSlots.empty())
-            return;
-
-        const auto& fallback{
-            mTextureRegistry.GetTexture(
-                mTextureRegistry.GetDefaultTextureHandle(TextureType::Albedo)
-                )
-        };
-
-        std::vector<DescriptorSetUpdateInfo> writes;
-        writes.reserve(textureSlots.size());
-        for (const auto slot : textureSlots)
-        {
-            writes.emplace_back(
-                MainPass::kMeshTextureBindStart,
-                slot,
-                DescriptorSetImageInfo{
-                    fallback.GetSampler(),
-                    fallback.GetImageView(),
-                    vk::ImageLayout::eShaderReadOnlyOptimal,
-                    1
-                }
-            );
-        }
-
-        for (const auto& frame : mFrames)
-            frame.GetMeshDescriptorSet().UpdateInfo(mContext, writes);
-    }
-
     void Engine::OnTextureSlotsFreed(std::span<const uint32_t> textureSlots)
     {
         mMaterialTextureSystem.DropPreviews(textureSlots);
-        ResetTextureDescriptors(textureSlots);
-    }
-
-    void Engine::CheckRuntimePresentSupport() const
-    {
-        constexpr vk::FormatFeatureFlags kRequired{
-            vk::FormatFeatureFlagBits::eBlitSrc |
-            vk::FormatFeatureFlagBits::eBlitDst |
-            vk::FormatFeatureFlagBits::eSampledImageFilterLinear
-        };
-
-        const auto features{
-            mContext.GetPhysicalDevice().getFormatProperties(mSwapchain.GetFormat()).optimalTilingFeatures
-        };
-        if ((features & kRequired) != kRequired)
-            throw std::runtime_error("Runtime mode: the swapchain format does not support blitting");
-
-        const auto capabilities{
-            mContext.GetPhysicalDevice().getSurfaceCapabilitiesKHR(mContext.GetSurface())
-        };
-        if (!(capabilities.supportedUsageFlags & vk::ImageUsageFlagBits::eTransferDst))
-            throw std::runtime_error("Runtime mode: swapchain images cannot be used as a transfer destination");
-    }
-
-    bool Engine::IsEditor() const
-    {
-        return mSpecification.renderMode == RenderMode::Editor;
-    }
-
-    bool Engine::UsesImGui() const
-    {
-        return mSpecification.useImgui;
-    }
-
-    void Engine::Submit(const FrameData &frame, vk::Semaphore imageAvailableSemaphore,
-                        vk::Semaphore renderFinishedSemaphore) const
-    {
-        KAILUX_PROFILE_CPU(CpuSection::SubmitPresent);
-        vk::SemaphoreSubmitInfo waitInfo{
-            imageAvailableSemaphore,
-            1,
-            vk::PipelineStageFlagBits2::eColorAttachmentOutput
-        };
-
-        vk::SemaphoreSubmitInfo signalInfo{
-            renderFinishedSemaphore,
-            1,
-            vk::PipelineStageFlagBits2::eAllCommands
-        };
-
-        vk::CommandBufferSubmitInfo cmdInfo{frame.GetCommandBuffer()};
-
-        vk::SubmitInfo2 submitInfo{
-            {},
-            waitInfo,
-            cmdInfo,
-            signalInfo
-        };
-
-        mContext.GetGraphicsQueue().submit2(submitInfo, frame.GetFenceInFlight());
+        mRenderer.ResetTextureDescriptors(mTextureRegistry, textureSlots);
     }
 
     void Engine::Render(Scene &scene, const Window &window)
     {
-        if (!mFrameRenderer.TryUpdateShadowMaps(scene.GetGraphicsSettings()))
-            mOnWarningLog("Insufficient GPU memory for the requested shadow maps. Kept the previous resolutions.");
-
-        auto &frame{mFrames[mCurrentFrame]};
-        frame.Reset(mContext);
-        if (IsEditor())
-            mFrameRenderer.ReadOutputBuffers(frame);
-
-        const auto acquired{mSwapchain.Acquire()};
-        if (!acquired)
-        {
-            RecreateSwapchainResources(window);
-            return;
-        }
-
-        mViewManager.Update(mCurrentFrame);
-
-        const auto renderFinishedSemaphore{mSwapchain.GetPresentSemaphore(acquired->imageIndex)};
-        mFrameRenderer.Record(scene, mCurrentFrame, acquired->imageIndex, mSpecification);
-
-        Submit(frame, acquired->imageAvailableSemaphore, renderFinishedSemaphore);
-
-        if (UsesImGui())
-            mImGuiBackend.UpdatePlatform();
-
-        if (!mSwapchain.Present(mContext, acquired->imageIndex, renderFinishedSemaphore))
-            RecreateSwapchainResources(window);
-
-        mViewManager.RetireViews();
-
-        mCurrentFrame = (mCurrentFrame + 1) % details::kFramesInFlight;
+        mRenderer.Render(scene, window);
     }
 
     void Engine::AttachScene(Scene &scene, std::span<const MeshRequest> meshRequests)
@@ -641,17 +451,17 @@ namespace kailux
 
     void Engine::SetSceneViewportMousePos(uint32_t x, uint32_t y)
     {
-        mFrameRenderer.SetSceneViewportMousePos(x, y);
+        mRenderer.SetSceneViewportMousePos(x, y);
     }
 
     void Engine::SetSelectedEntity(uint32_t entity)
     {
-        mFrameRenderer.SetSelectedEntity(entity);
+        mRenderer.SetSelectedEntity(entity);
     }
 
     uint32_t Engine::GetPickedEntity() const
     {
-        return mFrameRenderer.GetPickedEntity();
+        return mRenderer.GetPickedEntity();
     }
 
     void Engine::UpdateBodyType(BodyHandle handle, PhysicsBodyType type)
@@ -822,7 +632,7 @@ namespace kailux
         KAILUX_PROFILE_CPU(CpuSection::EngineUpdate);
 
         mAssetPipeline.Poll(scene);
-        mTransferManager.Poll(mContext);
+        mTransferManager.Poll(GetContext());
         mAssetPipeline.FlushCompletedUploads(scene);
         mMaterialTextureSystem.Update(scene);
         mDeferredResourceEraser.Tick();
@@ -859,11 +669,6 @@ namespace kailux
             deltaTime,
             mPhysicsSystem.GetSimulationState() == SimulationState::Running
         );
-    }
-
-    void Engine::RecreateSwapchainResources(const Window &window)
-    {
-        mSwapchain.Recreate(window, mContext, ViewManager::kSceneSamples);
     }
 
     bool Engine::AddPhysicsToEntity(Scene& scene, entt::entity entity, PhysicsCreationOptions options)
@@ -983,7 +788,7 @@ namespace kailux
 
     void Engine::SetRenderScale(float scale)
     {
-        mViewManager.SetRenderScale(scale);
+        mRenderer.SetRenderScale(scale);
     }
 
     void Engine::SetThreadDispatcher(ThreadDispatcher &dispatcher)
