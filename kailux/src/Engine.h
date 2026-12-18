@@ -28,6 +28,7 @@
 #include "RenderTarget.h"
 #include "ResizeDebouncer.h"
 #include "audio/AudioSystem.h"
+#include "camera/CameraController.h"
 #include "components/gpu/CameraData.h"
 #include "gizmo/GizmoRegistry.h"
 #include "passes/GizmoPass.h"
@@ -220,8 +221,6 @@ namespace kailux
 
         static CameraData build_camera_data(const Scene &scene, entt::entity entity, glm::ivec2 extent);
 
-        void UpdateControlledCamera(Scene &scene, float deltaTime);
-
         void UpdateFrameBuffers(const Scene &scene, FrameData& frame, const RenderTarget &sceneView, const CommandRecorder& recorder);
         void UpdateCameraBuffer(const Scene &scene, FrameData& frame, const RenderTarget &sceneView) const;
         void UpdateMeshBuffers(const Scene &scene, FrameData& frame) const;
@@ -278,11 +277,8 @@ namespace kailux
         std::array<FrameData, details::kFramesInFlight>    mFrames;
         uint32_t                                   mCurrentFrame;
 
-        entt::entity                               mControlledCamera{entt::null};
-        InputSource                                mInputSource;
-        bool                                       mMouseLookActive{};
+        CameraController                           mCameraController;
         std::optional<std::chrono::steady_clock::time_point> mSimulationStartRequestedAt;
-        bool                                       mBuiltinCameraControl{true};
         bool                                       mStartSimulationOnAttach{};
         glm::vec2                                  mScrollDelta{0.f};
         ThreadDispatcher*                          pThreadDispatcher{};

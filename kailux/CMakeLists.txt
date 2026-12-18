@@ -21,6 +21,7 @@ add_library(kailux STATIC
         src/descriptor/DescriptorLayout.cpp
         src/command/OneTimeCommand.cpp
         src/Camera.cpp
+        src/camera/CameraController.cpp
         src/descriptor/DescriptorPool.cpp
         src/descriptor/DescriptorSet.cpp
         src/scene/Scene.cpp

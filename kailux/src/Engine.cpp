@@ -65,11 +65,8 @@ namespace kailux
                                               mMaterialTextureSystem(mContext, mTextureRegistry, mTransferManager, mFrames, mDeferredResourceEraser),
                                               mFrames(std::move(other.mFrames)),
                                               mCurrentFrame(other.mCurrentFrame),
-                                              mControlledCamera(other.mControlledCamera),
-                                              mInputSource(other.mInputSource),
-                                              mMouseLookActive(other.mMouseLookActive),
+                                              mCameraController(std::move(other.mCameraController)),
                                               mSimulationStartRequestedAt(other.mSimulationStartRequestedAt),
-                                              mBuiltinCameraControl(other.mBuiltinCameraControl),
                                               mStartSimulationOnAttach(other.mStartSimulationOnAttach),
                                               mScrollDelta(other.mScrollDelta),
                                               pThreadDispatcher(other.pThreadDispatcher),
@@ -129,11 +126,8 @@ namespace kailux
             mDeferredResourceEraser = std::move(other.mDeferredResourceEraser);
             mFrames = std::move(other.mFrames);
             mCurrentFrame = other.mCurrentFrame;
-            mControlledCamera = other.mControlledCamera;
-            mInputSource = other.mInputSource;
-            mMouseLookActive = other.mMouseLookActive;
+            mCameraController = std::move(other.mCameraController);
             mSimulationStartRequestedAt = other.mSimulationStartRequestedAt;
-            mBuiltinCameraControl = other.mBuiltinCameraControl;
             mStartSimulationOnAttach = other.mStartSimulationOnAttach;
             mScrollDelta = other.mScrollDelta;
             pThreadDispatcher = other.pThreadDispatcher;
@@ -269,32 +263,12 @@ namespace kailux
 
     void Engine::SetControlledCamera(entt::entity camera, InputSource source)
     {
-        if (mControlledCamera == camera && mInputSource == source)
-            return;
-
-        if (mMouseLookActive && mInputSource.Valid())
-            mInputSource.SetCursorMode(CursorMode::Normal);
-
-         mControlledCamera = camera;
-         mInputSource      = source;
-         mMouseLookActive  = false;
+        mCameraController.SetControlledCamera(camera, source);
     }
 
     void Engine::ToggleMouseLook(Scene &scene)
     {
-        if (!mInputSource.Valid() || !mBuiltinCameraControl)
-            return;
-
-        mMouseLookActive = !mMouseLookActive;
-        mInputSource.SetCursorMode(mMouseLookActive ? CursorMode::Disabled : CursorMode::Normal);
-
-        if (mMouseLookActive)
-            if (auto* camera = scene.GetEntityRegistry().try_get<CameraComponent>(mControlledCamera))
-            {
-                const auto mousePos{mInputSource.GetMousePos()};
-                camera->lastMousePosX = mousePos.x;
-                camera->lastMousePosY = mousePos.y;
-            }
+        mCameraController.ToggleMouseLook(scene);
     }
 
     void Engine::WaitIdle() const
@@ -440,13 +414,7 @@ namespace kailux
             };
 
         if (const auto* keyReleased{std::get_if<KeyReleased>(&event)})
-        {
-            const auto key{keyReleased->key};
-            if (key == Key::Escape && mMouseLookActive)
-                ToggleMouseLook(scene);
-            else if (key == Key::Tab)
-                scene.SetPrimaryCamera(scene.GetNextCamera(scene.GetPrimaryCamera()));
-        }
+            mCameraController.OnKeyReleased(scene, keyReleased->key);
     }
 
     void Engine::StartSimulation(Scene &scene)
@@ -1044,7 +1012,7 @@ namespace kailux
     void Engine::DetachScene(Scene &scene)
     {
         mSimulationStartRequestedAt.reset();
-        mBuiltinCameraControl = true;
+        mCameraController.SetBuiltinCameraControl(true);
         mPhysicsSystem.SetSimulationState(scene, SimulationState::Paused);
         mScriptSystem.SetSimulationState(scene, SimulationState::Paused);
         mPhysicsSystem.DestroyAllBodies();
@@ -1052,7 +1020,7 @@ namespace kailux
         mAudioSystem.DetachScene(scene);
         mMaterialTextureSystem.DetachScene(scene);
         mParticleSystem.Reset();
-        SetControlledCamera(entt::null, {});
+        mCameraController.SetControlledCamera(entt::null, {});
     }
 
     SceneLoadContext Engine::GetSceneLoadContext(const Window &window)
@@ -1953,34 +1921,6 @@ namespace kailux
         };
     }
 
-    void Engine::UpdateControlledCamera(Scene &scene, float deltaTime)
-    {
-        KAILUX_PROFILE_CPU(CpuSection::CameraControl);
-        if (!mInputSource.Valid() || !mBuiltinCameraControl)
-        {
-            scene.UpdateCameras();
-            return;
-        }
-
-        const auto controlled{
-            mControlledCamera == entt::null ?
-            scene.GetSceneCamera() :
-            mControlledCamera
-        };
-
-        auto& registry{scene.GetEntityRegistry()};
-        if (registry.valid(controlled))
-            if (auto* camera{registry.try_get<CameraComponent>(controlled)})
-            {
-                camera->focused = mMouseLookActive;
-                camera::update_movement(*camera, mInputSource, deltaTime);
-                camera::update_look_at(*camera, mInputSource, deltaTime);
-                scene.SyncCameraTransform(controlled);
-            }
-
-        scene.UpdateCameras(controlled);
-    }
-
     void Engine::Update(Scene &scene, float deltaTime)
     {
         KAILUX_PROFILE_CPU_FRAME();
@@ -2000,14 +1940,9 @@ namespace kailux
                                    scene.GetName(), clock::get_elapsed<float, TimeType::Milliseconds>(requestedAt)));
         }
 
-        const bool scriptsHaveInput{
-            mControlledCamera != entt::null
-            && mControlledCamera != scene.GetSceneCamera()
-            && !mMouseLookActive
-        };
         mScriptSystem.BeginFrame(
             deltaTime,
-            scriptsHaveInput ? mInputSource : InputSource{},
+            mCameraController.GetScriptInput(scene),
             std::exchange(mScrollDelta, glm::vec2{0.f})
         );
 
@@ -2020,7 +1955,7 @@ namespace kailux
         mScriptSystem.Update(scene, deltaTime);
 
         scene.Update();
-        UpdateControlledCamera(scene, deltaTime);
+        mCameraController.Update(scene, deltaTime);
 
         mAudioSystem.Update(scene, deltaTime);
 
@@ -2306,17 +2241,11 @@ namespace kailux
 
     void Engine::SetBuiltinCameraControl(bool enabled)
     {
-        if (!enabled && mMouseLookActive)
-        {
-            if (mInputSource.Valid())
-                mInputSource.SetCursorMode(CursorMode::Normal);
-            mMouseLookActive = false;
-        }
-        mBuiltinCameraControl = enabled;
+        mCameraController.SetBuiltinCameraControl(enabled);
     }
 
     bool Engine::GetBuiltinCameraControl() const
     {
-        return mBuiltinCameraControl;
+        return mCameraController.GetBuiltinCameraControl();
     }
 }
