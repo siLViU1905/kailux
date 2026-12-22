@@ -4,6 +4,8 @@
 #include <optional>
 #include <vulkan/vulkan_raii.hpp>
 
+#include "VramStats.h"
+
 namespace kailux
 {
     class FreeListZone
@@ -18,6 +20,7 @@ namespace kailux
         void Free(vk::DeviceSize offset);
 
         vk::DeviceSize GetSize() const;
+        MemoryPoolStats GetStats() const;
 
     private:
         static constexpr vk::DeviceSize kDefaultAlignment{16};

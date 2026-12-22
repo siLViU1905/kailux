@@ -22,6 +22,11 @@ namespace kailux
         vk::DeviceMemory GetMemory() const;
         vk::DeviceSize   GetSize() const;
 
+        MemoryPoolStats GetStats() const
+        {
+            return mZone.GetStats();
+        }
+
     private:
         void CreateMemory(const Context &context, vk::DeviceSize size);
 

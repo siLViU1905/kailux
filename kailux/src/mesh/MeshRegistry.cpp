@@ -101,6 +101,16 @@ namespace kailux
         return static_cast<uint32_t>(mAllocs.size());
     }
 
+    MeshMemoryStats MeshRegistry::GetMemoryStats() const
+    {
+        return {
+            {mBuiltinVertexZone.cursor + mBuiltinIndexZone.cursor,
+             mBuiltinVertexZone.capacity + mBuiltinIndexZone.capacity},
+            mAssetVertexZone.GetStats(),
+            mAssetIndexZone.GetStats()
+        };
+    }
+
     LodInfo MeshRegistry::GetLodInfo(MeshHandle handle) const
     {
         assert(handle.Valid());

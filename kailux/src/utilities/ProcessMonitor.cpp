@@ -1,8 +1,9 @@
 #include "ProcessMonitor.h"
 
+#include <algorithm>
 #include <uv.h>
 
-#include "Context.h"
+#include "Engine.h"
 
 namespace kailux
 {
@@ -14,7 +15,7 @@ namespace kailux
         }
     }
 
-    const ProcessStats & ProcessMonitor::Update(const Context &context, bool active)
+    const ProcessStats & ProcessMonitor::Update(const Engine &engine, bool active)
     {
         if (!active)
         {
@@ -28,7 +29,8 @@ namespace kailux
         if (mLastSample && now - *mLastSample < kInterval)
             return mStats;
 
-        mStats = {};
+        mStats.cpuPercent.reset();
+        mStats.residentBytes.reset();
         uv_rusage_t usage{};
         if (uv_getrusage(&usage) == 0)
         {
@@ -47,7 +49,10 @@ namespace kailux
         if (uv_resident_set_memory(&bytes) == 0)
             mStats.residentBytes = bytes;
 
-        mStats.vramBytes = context.GetProcessVramBytes();
+        mStats.vramBytes = engine.GetContext().GetProcessVramBytes();
+        if (mStats.vramBytes)
+            mStats.peakVramBytes = std::max(mStats.peakVramBytes, *mStats.vramBytes);
+        mStats.vram = engine.GetVramStats();
         mLastSample = now;
 
         return mStats;

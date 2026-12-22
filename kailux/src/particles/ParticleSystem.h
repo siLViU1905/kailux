@@ -10,6 +10,7 @@
 #include "descriptor/DescriptorSet.h"
 #include "passes/ComputeParticle.h"
 #include "passes/ParticlePass.h"
+#include "utilities/VramStats.h"
 
 namespace kailux
 {
@@ -39,6 +40,11 @@ namespace kailux
         void Draw(vk::CommandBuffer cmd, uint32_t frameIndex, uint32_t cameraIndex, bool multisampled) const;
 
         uint32_t GetAllocatedParticles() const;
+
+        MemoryUsage GetMemoryUsage() const
+        {
+            return {GetAllocatedParticles() * sizeof(ParticleData), mParticles.GetSize()};
+        }
 
     private:
         struct FrameResources

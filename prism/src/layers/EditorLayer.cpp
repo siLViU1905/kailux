@@ -333,7 +333,7 @@ namespace kailux
         );
 
         mMenuPanel.SetProcessStats(
-            mProcessMonitor.Update(mEngine.GetContext(), mMenuPanel.IsProfilerOpen())
+            mProcessMonitor.Update(mEngine, mMenuPanel.IsProfilerOpen())
         );
 
         mSimulationWasRunning = isSimulationRunning;

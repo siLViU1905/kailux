@@ -103,6 +103,21 @@ namespace kailux
         }
     }
 
+    MemoryPoolStats FreeListZone::GetStats() const
+    {
+        MemoryPoolStats stats;
+        stats.usage.reservedBytes = mCapacity;
+        for (const auto &block : mUsedBlocks)
+            stats.usage.usedBytes += block.size;
+
+        for (const auto &block : mFreeBlocks)
+        {
+            stats.freeBytes += block.size;
+            stats.largestFreeBlockBytes = std::max(stats.largestFreeBlockBytes, block.size);
+        }
+        return stats;
+    }
+
     vk::DeviceSize FreeListZone::GetSize() const
     {
         return mCapacity;

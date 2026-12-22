@@ -36,6 +36,7 @@ namespace kailux
         void RenderProfilerWindow();
         void RenderDeviceInfo();
 
+        static void render_vram_stats(const VramStats &stats);
         static void render_shadow_quality(ShadowQualitySettings &quality);
         static void render_fog_settings(FogSettings &fog);
         static void render_lod_settings(const char *label, LodSettings &lod);

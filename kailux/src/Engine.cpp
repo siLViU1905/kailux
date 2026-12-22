@@ -187,6 +187,11 @@ namespace kailux
         mCameraController.ToggleMouseLook(scene);
     }
 
+    VramStats Engine::GetVramStats() const
+    {
+        return mRenderer.GetVramStats();
+    }
+
     const Context &Engine::GetContext() const
     {
         return mRenderer.GetContext();

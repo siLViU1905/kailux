@@ -65,6 +65,7 @@ namespace kailux
         void SetSceneViewportMousePos(uint32_t x, uint32_t y);
         void SetSelectedEntity(uint32_t entity);
         uint32_t GetPickedEntity() const;
+        VramStats GetVramStats() const;
 
     private:
         bool IsEditor() const;

@@ -12,6 +12,7 @@
 #include "passes/MainPass.h"
 #include "passes/OutlinePass.h"
 #include "passes/SkyboxPass.h"
+#include "utilities/VramStats.h"
 
 namespace kailux
 {
@@ -54,6 +55,7 @@ namespace kailux
         void SetSceneViewportMousePos(uint32_t x, uint32_t y);
         void SetSelectedEntity(uint32_t entity);
         uint32_t GetPickedEntity() const;
+        VramStats GetVramStats() const;
 
     private:
         void RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;

@@ -300,6 +300,11 @@ namespace kailux
         mFrameRenderer->SetSelectedEntity(entity);
     }
 
+    VramStats Renderer::GetVramStats() const
+    {
+        return mFrameRenderer->GetVramStats();
+    }
+
     uint32_t Renderer::GetPickedEntity() const
     {
         return mFrameRenderer->GetPickedEntity();

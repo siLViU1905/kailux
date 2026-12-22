@@ -67,6 +67,7 @@ namespace kailux
         MeshView              View(MeshHandle handle, uint32_t lod = 0) const;
         void                  Bind(vk::CommandBuffer cmd) const;
         uint32_t              GetMeshCount() const;
+        MeshMemoryStats       GetMemoryStats() const;
 
         LodInfo GetLodInfo(MeshHandle handle) const;
 

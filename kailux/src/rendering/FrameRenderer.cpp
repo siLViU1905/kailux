@@ -9,6 +9,7 @@
 #include "particles/ParticleSystem.h"
 #include "profiling/Profiling.h"
 #include "scene/Scene.h"
+#include "texture/TextureRegistry.h"
 
 namespace kailux
 {
@@ -86,6 +87,52 @@ namespace kailux
     uint32_t FrameRenderer::GetPickedEntity() const
     {
         return mFrameDataUpdater.GetPickedEntity();
+    }
+
+    VramStats FrameRenderer::GetVramStats() const
+    {
+        const auto imageBytes{[device = mContext.GetDevice()](vk::Image image) -> uint64_t
+        {
+            return image ? device.getImageMemoryRequirements(image).size : 0;
+        }};
+        const auto targetBytes{[&](const RenderTarget &target)
+        {
+            uint64_t bytes{imageBytes(target.GetColorTexture().GetImage()) +
+                           imageBytes(target.GetDepthTexture().GetImage())};
+            if (target.IsMultisampled())
+                bytes += imageBytes(target.GetPresentedTexture().GetImage());
+            if (target.HasIdTexture())
+            {
+                bytes += imageBytes(target.GetIdTexture().GetImage());
+                if (target.IsMultisampled())
+                    bytes += imageBytes(target.GetResolvedIdTexture().GetImage());
+            }
+            return bytes;
+        }};
+
+        VramStats stats;
+        stats.meshes = mMeshRegistry.GetMemoryStats();
+        stats.textures = mTextureRegistry.GetMemoryStats();
+        stats.gizmos = mGizmoRegistry.GetMemoryUsage();
+        stats.particles = mParticleSystem.GetMemoryUsage();
+        stats.directionalShadowBytes = imageBytes(mShadowRenderer.GetDirectionalShadowMap().GetImage());
+        stats.pointShadowBytes = imageBytes(mShadowRenderer.GetPointShadowMap().GetImage());
+        stats.environmentBytes = imageBytes(mSkyboxPass.GetTexture().GetImage()) +
+                                 imageBytes(mSkyboxPass.GetIrradianceMapTexture().GetImage()) +
+                                 imageBytes(mSkyboxPass.GetPrefilteredEnvTexture().GetImage()) +
+                                 imageBytes(mSkyboxPass.GetBrdfLutTexture().GetImage());
+        stats.swapchainAttachmentBytes = imageBytes(mSwapchain.GetColorImage()) + imageBytes(mSwapchain.GetDepthImage());
+
+        for (uint32_t i{}; i < details::kFramesInFlight; ++i)
+        {
+            stats.sceneTargetBytes += targetBytes(mViewManager.GetSceneView(i));
+            stats.simulationTargetBytes += targetBytes(mViewManager.GetSimulationView(i));
+            const auto &frame{mFrames[i]};
+            stats.cullingBytes += frame.GetBatchCommandsBuffer().GetSize() +
+                                  frame.GetInstanceIdsBuffer().GetSize() +
+                                  frame.GetCullerCountBuffer().GetSize();
+        }
+        return stats;
     }
 
     void FrameRenderer::SetOnImGuiRender(OnImGuiRender &&callback)
