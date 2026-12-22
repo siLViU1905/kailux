@@ -26,6 +26,49 @@ namespace kailux
         return {};
     }
 
+    void TransferManager::ReplaceBuffers(const Context &context, std::span<BufferReplacement> replacements)
+    {
+        if (replacements.empty())
+            return;
+
+        auto command{OneTimeCommand::create(context, QueueType::Graphics)};
+        const auto cmd{command.GetCommandBuffer()};
+
+        // Earlier uploads have already queued their ownership acquire on this queue.
+        const vk::MemoryBarrier2 beforeCopy{
+            vk::PipelineStageFlagBits2::eAllCommands, vk::AccessFlagBits2::eMemoryWrite,
+            vk::PipelineStageFlagBits2::eTransfer, vk::AccessFlagBits2::eTransferRead
+        };
+        vk::DependencyInfo dependency{};
+        dependency.setMemoryBarriers(beforeCopy);
+        cmd.pipelineBarrier2(dependency);
+
+        for (const auto &buffer : replacements)
+            cmd.copyBuffer(buffer.current.GetBuffer(), buffer.replacement.GetBuffer(), buffer.regions);
+
+        const vk::MemoryBarrier2 afterCopy{
+            vk::PipelineStageFlagBits2::eTransfer, vk::AccessFlagBits2::eTransferWrite,
+            vk::PipelineStageFlagBits2::eVertexInput | vk::PipelineStageFlagBits2::eTransfer,
+            vk::AccessFlagBits2::eVertexAttributeRead | vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eTransferRead
+        };
+        dependency.setMemoryBarriers(afterCopy);
+        cmd.pipelineBarrier2(dependency);
+
+        PendingTransfer pending{
+            OneTimeCommand{}, std::move(command), vk::raii::Semaphore{nullptr}, {}, [] {}
+        };
+        pending.retainedBuffers.reserve(replacements.size());
+        mPending.reserve(mPending.size() + 1);
+        pending.graphicsCmd.SubmitAsync(context);
+
+        for (auto &buffer : replacements)
+        {
+            pending.retainedBuffers.push_back(std::move(buffer.current));
+            buffer.current = std::move(buffer.replacement);
+        }
+        mPending.push_back(std::move(pending));
+    }
+
     void TransferManager::EnqueueBuffer(const Context &context, OnRecord &&record, OnComplete &&onComplete)
     {
         auto graphicsFamily = context.GetGraphicsQueueFamilyIndex();
