@@ -27,7 +27,8 @@ namespace kailux
         const Texture&          GetPrefilteredEnvTexture() const;
         const Texture&          GetBrdfLutTexture() const;
 
-        void Bind(vk::CommandBuffer cmd, bool multisampled) const;
+        void CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples);
+        void Bind(vk::CommandBuffer cmd, bool writeIds) const;
 
     private:
         static constexpr std::string_view kVertexShaderPath = "shaders/skybox_vertex_shader.glsl";
@@ -94,16 +95,11 @@ namespace kailux
         void CreatePrefilteredEnvTexture(const Context& context);
         void CreateBrdfLutTexture(const Context& context);
 
-        void CreateMultisampledPipeline(const Context &context, const Swapchain &swapchain,
-                                        std::string_view vertShaderPath, std::string_view fragShaderPath,
-                                        const PipelineInfo &info,
-                                        std::span<const PushConstantRangeInfo> pushConstantRanges);
-
         Texture          mTexture;
         Texture          mIrradianceMapTexture;
         Texture          mPrefilteredEnvTexture;
         Texture          mBRDFLutTexture;
 
-        GraphicsPipeline mMultisampledPipeline;
+        GraphicsPipeline mNoIdPipeline;
     };
 }

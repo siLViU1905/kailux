@@ -39,15 +39,18 @@ namespace kailux
             kPushConstantRanges
         );
 
-        pass.CreateNoIdPipeline(
-            context,
-            swapchain,
-            kVertexShaderPath,
-            kFragmentShaderPath,
-            make_no_id_pipeline_info(swapchain, context.GetMaxUsableSampleCount()),
-            kPushConstantRanges
-            );
         return pass;
+    }
+
+    void MainPass::CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples)
+    {
+        GraphicsShaderInfo shaderInfo;
+        shaderInfo.emplace_back(vk::ShaderStageFlagBits::eVertex, kVertexShaderPath.data());
+        shaderInfo.emplace_back(vk::ShaderStageFlagBits::eFragment, kFragmentShaderPath.data());
+        mNoIdPipeline = GraphicsPipeline::create(
+            context, swapchain, mDescriptorLayout, shaderInfo,
+            make_no_id_pipeline_info(swapchain, samples), kPushConstantRanges
+        );
     }
 
     void MainPass::Bind(vk::CommandBuffer cmd, bool writeIds) const
@@ -160,25 +163,5 @@ namespace kailux
         info.depthStencilInfo.stencilTestEnable = vk::False;
 
         return info;
-    }
-
-    void MainPass::CreateNoIdPipeline(const Context &context, const Swapchain &swapchain,
-        std::string_view vertShaderPath, std::string_view fragShaderPath, const PipelineInfo &info,
-        std::span<const PushConstantRangeInfo> pushConstantRanges)
-    {
-        GraphicsShaderInfo shaderInfo;
-        if (!vertShaderPath.empty())
-            shaderInfo.emplace_back(vk::ShaderStageFlagBits::eVertex, vertShaderPath.data());
-        if (!fragShaderPath.empty())
-            shaderInfo.emplace_back(vk::ShaderStageFlagBits::eFragment, fragShaderPath.data());
-
-        mNoIdPipeline = GraphicsPipeline::create(
-            context,
-            swapchain,
-            mDescriptorLayout,
-            shaderInfo,
-            info,
-            pushConstantRanges
-        );
     }
 }

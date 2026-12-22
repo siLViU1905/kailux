@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -20,9 +21,9 @@ namespace kailux
 
         ViewManager(const Context &context, const Swapchain &swapchain, std::span<FrameData, details::kFramesInFlight> frames);
 
-        void CreateViews(RenderMode mode);
+        void CreateViews(const EngineSpecification &specification);
         void AcquireViewTextureIds();
-        void Update(uint32_t frameIndex);
+        bool Update(uint32_t frameIndex);
         void RetireViews();
 
         const RenderTarget &GetSceneView(uint32_t frameIndex) const;
@@ -33,6 +34,8 @@ namespace kailux
         void SetSimulationViewExtent(glm::ivec2 extent);
         void SetSimulationViewActive(bool active);
         bool IsSimulationViewActive() const;
+        SimulationMsaa GetSimulationMsaa() const;
+        void SetSimulationSamples(uint32_t samples);
         void SetRenderScale(float scale);
 
     private:
@@ -41,6 +44,8 @@ namespace kailux
 
         static glm::ivec2 apply_scale(glm::ivec2 extent, float scale);
 
+        uint32_t GetSupportedSimulationSamples() const;
+        bool UpdateSimulationViews();
         glm::ivec2 GetSwapchainExtent() const;
         RenderTarget::Info GetSceneViewInfo(glm::ivec2 extent) const;
         RenderTarget::Info GetSimulationViewInfo(glm::ivec2 extent) const;
@@ -56,10 +61,13 @@ namespace kailux
         ResizeDebouncer<>         mSceneResize;
         ResizeDebouncer<>         mSimulationResize;
 
-        RenderMode              mRenderMode{RenderMode::Editor};
-        bool                    mSimulationViewActive{};
-        glm::ivec2              mSceneViewExtent{};
-        float                   mRenderScale{1.f};
-        vk::SampleCountFlagBits mSimulationSamples{vk::SampleCountFlagBits::e1};
+        RenderMode     mRenderMode{RenderMode::Editor};
+        float          mRenderScale{1.f};
+        glm::ivec2     mSceneViewExtent{};
+        glm::ivec2     mSimulationExtent{};
+        bool           mSimulationViewActive{};
+        SimulationMsaa mSimulationMsaa;
+
+        std::optional<RenderTarget::Info> mFailedSimulationInfo;
     };
 }

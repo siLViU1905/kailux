@@ -212,6 +212,16 @@ namespace kailux
         mRenderer.SetSimulationViewExtent(extent);
     }
 
+    SimulationMsaa Engine::GetSimulationMsaa() const
+    {
+        return mRenderer.GetSimulationMsaa();
+    }
+
+    void Engine::SetSimulationSamples(uint32_t samples)
+    {
+        mRenderer.SetSimulationSamples(samples);
+    }
+
     void Engine::SetSimulationViewActive(bool active)
     {
         mRenderer.SetSimulationViewActive(active);

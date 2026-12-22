@@ -1,5 +1,6 @@
 #include "MenuPanel.h"
 
+#include <format>
 #include <fstream>
 #include <span>
 #include <string>
@@ -95,6 +96,18 @@ namespace kailux
                 {
                     if (ImGui::Combo("Scale", &mRenderScaleIndex, kScaleLabels.data(), static_cast<int>(kScaleLabels.size())))
                         mOnRenderScaleChange(kScaleValues[mRenderScaleIndex]);
+                    ImGui::EndMenu();
+                }
+                if (ImGui::BeginMenu("Simulation MSAA"))
+                {
+                    for (const auto count : {1u, 2u, 4u, 8u})
+                    {
+                        if (!(mSimulationMsaa.supported & count))
+                            continue;
+                        const auto label{std::format("{}x", count)};
+                        if (ImGui::MenuItem(label.c_str(), nullptr, mSimulationMsaa.samples == count))
+                            mOnSimulationSamplesChange(count);
+                    }
                     ImGui::EndMenu();
                 }
                 ImGui::EndMenu();
@@ -216,6 +229,16 @@ namespace kailux
     void MenuPanel::SetOnRenderScaleChange(OnRenderScaleChange &&callback)
     {
         mOnRenderScaleChange = std::move(callback);
+    }
+
+    void MenuPanel::SetOnSimulationSamplesChange(OnSimulationSamplesChange &&callback)
+    {
+        mOnSimulationSamplesChange = std::move(callback);
+    }
+
+    void MenuPanel::SetSimulationMsaa(SimulationMsaa msaa)
+    {
+        mSimulationMsaa = msaa;
     }
 
     void MenuPanel::SetPhysicsInfo(float lastUpdate, float tickRate)

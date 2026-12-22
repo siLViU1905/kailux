@@ -37,7 +37,9 @@ namespace kailux
 
         void Simulate(const CommandRecorder &recorder, uint32_t frameIndex);
 
-        void Draw(vk::CommandBuffer cmd, uint32_t frameIndex, uint32_t cameraIndex, bool multisampled) const;
+        void CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples);
+
+        void Draw(vk::CommandBuffer cmd, uint32_t frameIndex, uint32_t cameraIndex, bool writeIds) const;
 
         uint32_t GetAllocatedParticles() const;
 

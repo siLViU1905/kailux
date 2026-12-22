@@ -14,7 +14,7 @@ namespace kailux
                                                           mIrradianceMapTexture(std::move(other.mIrradianceMapTexture)),
                                                           mPrefilteredEnvTexture(std::move(other.mPrefilteredEnvTexture)),
                                                           mBRDFLutTexture(std::move(other.mBRDFLutTexture)),
-                                                          mMultisampledPipeline(std::move(other.mMultisampledPipeline))
+                                                          mNoIdPipeline(std::move(other.mNoIdPipeline))
     {
     }
 
@@ -27,7 +27,7 @@ namespace kailux
             mIrradianceMapTexture = std::move(other.mIrradianceMapTexture);
             mPrefilteredEnvTexture = std::move(other.mPrefilteredEnvTexture);
             mBRDFLutTexture = std::move(other.mBRDFLutTexture);
-            mMultisampledPipeline = std::move(other.mMultisampledPipeline);
+            mNoIdPipeline = std::move(other.mNoIdPipeline);
         }
         return *this;
     }
@@ -49,14 +49,6 @@ namespace kailux
             kPushConstantRanges
         );
 
-        pass.CreateMultisampledPipeline(
-            context,
-            swapchain,
-            kVertexShaderPath,
-            kFragmentShaderPath,
-            make_pipeline_info(swapchain, context.GetMaxUsableSampleCount(), false),
-            kPushConstantRanges
-        );
         pass.CreateTexture(context);
         pass.CreateIrradianceTexture(context);
         pass.CreatePrefilteredEnvTexture(context);
@@ -84,9 +76,20 @@ namespace kailux
         return mBRDFLutTexture;
     }
 
-    void SkyboxPass::Bind(vk::CommandBuffer cmd, bool multisampled) const
+    void SkyboxPass::CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples)
     {
-        multisampled ? mMultisampledPipeline.Bind(cmd) : mPipeline.Bind(cmd);
+        GraphicsShaderInfo shaderInfo;
+        shaderInfo.emplace_back(vk::ShaderStageFlagBits::eVertex, kVertexShaderPath.data());
+        shaderInfo.emplace_back(vk::ShaderStageFlagBits::eFragment, kFragmentShaderPath.data());
+        mNoIdPipeline = GraphicsPipeline::create(
+            context, swapchain, mDescriptorLayout, shaderInfo,
+            make_pipeline_info(swapchain, samples, false), kPushConstantRanges
+        );
+    }
+
+    void SkyboxPass::Bind(vk::CommandBuffer cmd, bool writeIds) const
+    {
+        writeIds ? mPipeline.Bind(cmd) : mNoIdPipeline.Bind(cmd);
     }
 
     PipelineInfo SkyboxPass::make_pipeline_info(const Swapchain& swapchain, vk::SampleCountFlagBits samples, bool writeIds)
@@ -205,26 +208,5 @@ namespace kailux
     {
         if (auto data = image_loader::load_image(kBRDFLutPath, image_loader::ColorSpace::Srgb))
             mBRDFLutTexture = texture_allocator::create_from_image_data(context, *data);
-    }
-
-    void SkyboxPass::CreateMultisampledPipeline(const Context &context, const Swapchain &swapchain,
-                                                std::string_view vertShaderPath, std::string_view fragShaderPath,
-                                                const PipelineInfo &info,
-                                                std::span<const PushConstantRangeInfo> pushConstantRanges)
-    {
-        GraphicsShaderInfo shaderInfo;
-        if (!vertShaderPath.empty())
-            shaderInfo.emplace_back(vk::ShaderStageFlagBits::eVertex, vertShaderPath.data());
-        if (!fragShaderPath.empty())
-            shaderInfo.emplace_back(vk::ShaderStageFlagBits::eFragment, fragShaderPath.data());
-
-        mMultisampledPipeline = GraphicsPipeline::create(
-            context,
-            swapchain,
-            mDescriptorLayout,
-            shaderInfo,
-            info,
-            pushConstantRanges
-        );
     }
 }

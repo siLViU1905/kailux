@@ -338,12 +338,17 @@ namespace kailux
         recorder.BufferMemoryBarriers(afterSimulation);
     }
 
-    void ParticleSystem::Draw(vk::CommandBuffer cmd, uint32_t frameIndex, uint32_t cameraIndex, bool multisampled) const
+    void ParticleSystem::CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples)
+    {
+        mPass.CreateSimulationPipeline(context, swapchain, samples);
+    }
+
+    void ParticleSystem::Draw(vk::CommandBuffer cmd, uint32_t frameIndex, uint32_t cameraIndex, bool writeIds) const
     {
         if (std::ranges::none_of(mEmitterVisible, [](bool visible){return visible;}))
             return;
 
-        mPass.Bind(cmd, multisampled);
+        mPass.Bind(cmd, writeIds);
         mFrameResources[frameIndex].drawSet.Bind(mPass.GetPipeline(), cmd);
 
         for (uint32_t i{}; i < mEmitterData.size(); ++i)

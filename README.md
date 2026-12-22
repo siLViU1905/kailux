@@ -141,7 +141,11 @@ cd build/debug/spectrum
 ./spectrum path/to/scene.klx
 ```
 
-Spectrum renders the scene from the primary camera with the highest MSAA level the GPU supports (can be changed in `Context::GetMaxUsableSampleCount()`), the same way as the simulation view in Prism. The scene needs a camera; without one, Spectrum shows a black screen and the simulation does not start.
+Spectrum allocates its render targets at startup and renders from the primary camera. Without a camera, Spectrum shows a black screen and the simulation does not start.
+
+Prism allocates Simulation targets when the panel is open and the scene has a primary camera. Closing the panel releases the targets. **View → Profiler** shows their memory use and the fragmentation of each texture memory block.
+
+Both applications default to 4× MSAA or the highest supported level below it. Use **Settings → Simulation MSAA** in Prism to select a supported level for the current session (1×, 2×, 4× or 8×). Set `EngineSpecification::simulationSamples` to configure the startup value.
 
 ## Scripting
 

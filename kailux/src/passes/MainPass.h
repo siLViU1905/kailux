@@ -16,6 +16,7 @@ namespace kailux
             PushImpl<kPushConstantRanges, Pcs...>(cmd, pcs...);
         }
 
+        void CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples);
         void Bind(vk::CommandBuffer cmd, bool writeIds = true) const;
 
     private:
@@ -180,11 +181,6 @@ namespace kailux
     private:
         static PipelineInfo make_pipeline_info(const Swapchain& swapchain, vk::SampleCountFlagBits sampleCount);
         static PipelineInfo make_no_id_pipeline_info(const Swapchain& swapchain, vk::SampleCountFlagBits sampleCount);
-
-        void CreateNoIdPipeline(const Context &context, const Swapchain &swapchain,
-                                      std::string_view vertShaderPath, std::string_view fragShaderPath,
-                                      const PipelineInfo &info,
-                                      std::span<const PushConstantRangeInfo> pushConstantRanges);
 
         GraphicsPipeline mNoIdPipeline;
     };

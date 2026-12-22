@@ -48,7 +48,7 @@ namespace kailux
     void Renderer::CreateFrameResources(Window &window, const TextureRegistry &textureRegistry, ParticleSystem &particleSystem)
     {
         mFrameRenderer->CreateComputePasses();
-        mViewManager.CreateViews(mSpecification.renderMode);
+        mViewManager.CreateViews(mSpecification);
         mFrameRenderer->CreateFrameResources();
         SeedDefaultTextures(textureRegistry);
 
@@ -106,7 +106,8 @@ namespace kailux
             return;
         }
 
-        mViewManager.Update(mCurrentFrame);
+        if (!mViewManager.Update(mCurrentFrame))
+            mOnWarningLog("Insufficient GPU memory for Simulation. Try a smaller window or lower MSAA.");
 
         const auto renderFinishedSemaphore{mSwapchain.GetPresentSemaphore(acquired->imageIndex)};
         mFrameRenderer->Record(scene, mCurrentFrame, acquired->imageIndex, mSpecification);
@@ -268,6 +269,16 @@ namespace kailux
     void Renderer::SetSimulationViewExtent(glm::ivec2 extent)
     {
         mViewManager.SetSimulationViewExtent(extent);
+    }
+
+    SimulationMsaa Renderer::GetSimulationMsaa() const
+    {
+        return mViewManager.GetSimulationMsaa();
+    }
+
+    void Renderer::SetSimulationSamples(uint32_t samples)
+    {
+        mViewManager.SetSimulationSamples(samples);
     }
 
     void Renderer::SetSimulationViewActive(bool active)

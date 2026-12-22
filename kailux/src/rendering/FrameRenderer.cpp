@@ -160,6 +160,15 @@ namespace kailux
         const auto simulationCamera{mViewManager.IsSimulationViewActive() ? scene.GetPrimaryCamera() : entt::null};
 
         KAILUX_PROFILE_CPU(CpuSection::RenderRecord);
+        if (simulationCamera != entt::null && mSimulationSamples != simulationView.GetInfo().samples)
+        {
+            const auto samples{simulationView.GetInfo().samples};
+            mMainPass.CreateSimulationPipeline(mContext, mSwapchain, samples);
+            mSkyboxPass.CreateSimulationPipeline(mContext, mSwapchain, samples);
+            mParticleSystem.CreateSimulationPipeline(mContext, mSwapchain, samples);
+            mSimulationSamples = samples;
+        }
+
         CommandRecorder recorder(frame.GetCommandBuffer());
         KAILUX_PROFILE_GPU_FRAME(recorder.GetCommandBuffer(), frameIndex);
 
@@ -201,10 +210,10 @@ namespace kailux
         );
     }
 
-    void FrameRenderer::RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const
+    void FrameRenderer::RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const
     {
         const auto cmd = recorder.GetCommandBuffer();
-        mSkyboxPass.Bind(cmd, multisampled);
+        mSkyboxPass.Bind(cmd, writeIds);
         frame.GetSkyboxDescriptorSet().Bind(mSkyboxPass.GetPipeline(), cmd);
         mSkyboxPass.Push<uint32_t>(recorder.GetCommandBuffer(), cameraIndex);
 
@@ -352,13 +361,14 @@ namespace kailux
         recorder.SetViewport(extent);
         recorder.SetScissor(extent);
 
-        RecordMeshData(frame, recorder, details::kSimulationViewCameraIndex, false);
-        RecordSkybox(frame, recorder, details::kSimulationViewCameraIndex, simulationView.IsMultisampled());
+        const bool writeIds{simulationView.HasIdTexture()};
+        RecordMeshData(frame, recorder, details::kSimulationViewCameraIndex, writeIds);
+        RecordSkybox(frame, recorder, details::kSimulationViewCameraIndex, writeIds);
         mParticleSystem.Draw(
             recorder.GetCommandBuffer(),
             frameIndex,
             details::kSimulationViewCameraIndex,
-            simulationView.IsMultisampled()
+            writeIds
         );
         KAILUX_PROFILE_GPU_DRAWS(GpuSection::SimulationView, 1);
 
@@ -570,13 +580,14 @@ namespace kailux
         recorder.SetViewport(sceneExtent);
         recorder.SetScissor(sceneExtent);
 
-        RecordMeshData(frame, recorder, details::kSceneViewCameraIndex, true);
-        RecordSkybox(frame, recorder, details::kSceneViewCameraIndex, sceneView.IsMultisampled());
+        const bool writeIds{sceneView.HasIdTexture()};
+        RecordMeshData(frame, recorder, details::kSceneViewCameraIndex, writeIds);
+        RecordSkybox(frame, recorder, details::kSceneViewCameraIndex, writeIds);
         mParticleSystem.Draw(
             recorder.GetCommandBuffer(),
             frameIndex,
             details::kSceneViewCameraIndex,
-            sceneView.IsMultisampled()
+            writeIds
         );
         KAILUX_PROFILE_GPU_DRAWS(GpuSection::ScenePass, 1);
 

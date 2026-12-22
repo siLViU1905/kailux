@@ -57,6 +57,8 @@ namespace kailux
         void SetSceneViewExtent(glm::ivec2 extent);
         void SetSimulationViewExtent(glm::ivec2 extent);
         void SetSimulationViewActive(bool active);
+        SimulationMsaa GetSimulationMsaa() const;
+        void SetSimulationSamples(uint32_t samples);
         void SetRenderScale(float scale);
         ImTextureID GetSceneTextureId() const;
         glm::ivec2 GetSceneViewExtent() const;

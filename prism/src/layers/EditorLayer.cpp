@@ -34,6 +34,9 @@ namespace kailux
 
     void EditorLayer::OnImGuiRender(Scene &scene)
     {
+        GetPanel<SimulationPanel>().SetTextureId(
+            scene.GetPrimaryCamera() != entt::null ? mEngine.GetSimulationTextureId() : ImTextureID{});
+        mMenuPanel.SetSimulationMsaa(mEngine.GetSimulationMsaa());
         mMenuPanel.Render(scene);
         render_dock_space();
         mPanels.RenderPanels(scene);
@@ -198,6 +201,10 @@ namespace kailux
         {
             mEngine.SetRenderScale(scale);
         });
+        menuPanel.SetOnSimulationSamplesChange([this](uint32_t samples)
+        {
+            mEngine.SetSimulationSamples(samples);
+        });
         menuPanel.SetDeviceInfo(mEngine.GetContext().GetDeviceInfo());
         auto& projectPanel{GetPanel<ProjectPanel>()};
         projectPanel.GetAssetBrowser().SetOnImportFiles([this]()
@@ -343,7 +350,6 @@ namespace kailux
     {
         GetPanel<EntityEditorPanel>().SetCameraData(mEngine.GetCameraData(GetActiveScene()));
         GetPanel<ViewportPanel>().SetSceneTexture(mEngine.GetSceneTextureId(), mEngine.GetSceneViewExtent());
-        GetPanel<SimulationPanel>().SetTextureId(mEngine.GetSimulationTextureId());
     }
 
     void EditorLayer::SyncEngineFromPanels()
@@ -352,7 +358,7 @@ namespace kailux
         auto& viewport{GetPanel<ViewportPanel>()};
         if (viewport.GetInputSource().Valid() && viewport.IsOpen())
             mEngine.SetSceneViewExtent(viewport.GetInputSource().GetFramebufferSize());
-        mEngine.SetSimulationViewActive(simulation.IsOpen());
+        mEngine.SetSimulationViewActive(simulation.IsOpen() && GetActiveScene().GetPrimaryCamera() != entt::null);
         const auto extent{
             simulation.GetInputSource().Valid() && simulation.IsOpen()
                 ? simulation.GetInputSource().GetFramebufferSize()

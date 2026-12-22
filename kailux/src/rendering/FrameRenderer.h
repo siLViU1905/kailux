@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <span>
 
 #include "ComputeCulling.h"
@@ -59,7 +60,7 @@ namespace kailux
 
     private:
         void RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
-        void RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const;
+        void RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
         void RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const;
         void RecordImGuiData(Scene &scene, const FrameData &frame);
         void RecordPicker(const FrameData &frame, const CommandRecorder &recorder) const;
@@ -89,6 +90,7 @@ namespace kailux
         ShadowRenderer   mShadowRenderer;
         FrameDataUpdater mFrameDataUpdater;
 
+        std::optional<vk::SampleCountFlagBits> mSimulationSamples;
         OnImGuiRender                         mOnImGuiRender;
         compute_pass_push_constants::MouseCords mSceneViewportMousePos{};
         graphics_pass_push_constants::Outline  mOutlineInfo{};
