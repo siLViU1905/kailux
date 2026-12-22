@@ -39,7 +39,7 @@ namespace kailux
                 const auto offset{aligned};
 
                 const auto remaining{it->size - size - padding};
-                if (remaining > 64)
+                if (remaining > 0)
                 {
                     const Block leftover{aligned + size, remaining};
                     mFreeBlocks.insert(std::next(it), leftover);
@@ -101,6 +101,57 @@ namespace kailux
                 mFreeBlocks.erase(inserted);
             }
         }
+    }
+
+    vk::DeviceSize FreeListZone::RequiredCapacity(std::span<const vk::DeviceSize> sizes, vk::DeviceSize alignment) const
+    {
+        auto end{mBase + GetOccupiedExtent()};
+        for (const auto size : sizes)
+            end = (end + alignment - 1) / alignment * alignment + size;
+        if (end <= mBase + mCapacity)
+            return mCapacity;
+
+        FreeListZone trial;
+        trial.mBase = mBase;
+        trial.mCapacity = mCapacity;
+        trial.mFreeBlocks = mFreeBlocks;
+
+        for (const auto size : sizes)
+        {
+            if (trial.TryAlloc(size, alignment))
+                continue;
+
+            const auto start{mBase + trial.GetOccupiedExtent()};
+            const auto aligned{(start + alignment - 1) / alignment * alignment};
+            trial.Resize(aligned + size - mBase);
+            trial.Alloc(size, alignment);
+        }
+        return trial.mCapacity;
+    }
+
+    vk::DeviceSize FreeListZone::GetOccupiedExtent() const
+    {
+        if (!mFreeBlocks.empty() && mFreeBlocks.back().offset + mFreeBlocks.back().size == mBase + mCapacity)
+            return mCapacity - mFreeBlocks.back().size;
+        return mCapacity;
+    }
+
+    void FreeListZone::Resize(vk::DeviceSize capacity)
+    {
+        if (capacity == mCapacity)
+            return;
+
+        const auto occupied{GetOccupiedExtent()};
+        if (capacity < occupied)
+            throw std::invalid_argument("Cannot shrink an occupied range");
+
+        if (occupied == mCapacity)
+            mFreeBlocks.emplace_back(mBase + occupied, capacity - occupied);
+        else if (capacity == occupied)
+            mFreeBlocks.pop_back();
+        else
+            mFreeBlocks.back().size = capacity - occupied;
+        mCapacity = capacity;
     }
 
     MemoryPoolStats FreeListZone::GetStats() const

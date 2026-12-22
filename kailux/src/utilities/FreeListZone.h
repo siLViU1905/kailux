@@ -2,6 +2,7 @@
 
 #include <list>
 #include <optional>
+#include <span>
 #include <vulkan/vulkan_raii.hpp>
 
 #include "VramStats.h"
@@ -18,6 +19,10 @@ namespace kailux
         std::optional<vk::DeviceSize> TryAlloc(vk::DeviceSize size, vk::DeviceSize alignment = kDefaultAlignment);
 
         void Free(vk::DeviceSize offset);
+
+        vk::DeviceSize RequiredCapacity(std::span<const vk::DeviceSize> sizes, vk::DeviceSize alignment) const;
+        vk::DeviceSize GetOccupiedExtent() const;
+        void Resize(vk::DeviceSize capacity);
 
         vk::DeviceSize GetSize() const;
         MemoryPoolStats GetStats() const;
