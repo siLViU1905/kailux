@@ -68,6 +68,7 @@ namespace kailux
                                    std::vector<Buffer> &stagingBuffers);
         bool TryReserve(const Context &context, TransferManager &transfers,
                         std::span<const vk::DeviceSize> vertexSizes, std::span<const vk::DeviceSize> indexSizes);
+        void Trim(const Context &context, TransferManager &transfers);
 
         void                  Destroy(MeshHandle handle);
         MeshView              View(MeshHandle handle, uint32_t lod = 0) const;

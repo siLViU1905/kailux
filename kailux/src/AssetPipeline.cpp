@@ -98,7 +98,7 @@ namespace kailux
 
     std::optional<AssetPipeline::CachedModel> AssetPipeline::Uncache(const std::filesystem::path &path)
     {
-        const auto it{mMeshCache.find(path.string())};
+        const auto it{mMeshCache.find(path.generic_string())};
         if (it == mMeshCache.end())
             return std::nullopt;
 
@@ -108,6 +108,25 @@ namespace kailux
         auto model{std::move(it->second)};
         mMeshCache.erase(it);
         return model;
+    }
+
+    std::vector<AssetPipeline::CachedModel> AssetPipeline::RetainSceneModels(const std::unordered_set<std::string> &paths)
+    {
+        std::vector<CachedModel> removed;
+        for (auto it{mMeshCache.begin()}; it != mMeshCache.end();)
+        {
+            if (paths.contains(it->first))
+            {
+                it->second.refCount = 0;
+                ++it;
+            }
+            else
+            {
+                removed.push_back(std::move(it->second));
+                it = mMeshCache.erase(it);
+            }
+        }
+        return removed;
     }
 
     void AssetPipeline::Poll(Scene &scene)
@@ -371,9 +390,8 @@ namespace kailux
         }
 
         const auto parentEntity{CreateParentMeshEntity(scene, data)};
-        const auto materialHandles{LoadAndRegisterMaterials(loadData.materials)};
-
         auto &model{mMeshCache[data.path]};
+        model.materials = LoadAndRegisterMaterials(loadData.materials);
         model.refCount = 1u;
         model.submeshes.reserve(loadData.submeshes.size());
 
@@ -389,11 +407,11 @@ namespace kailux
                 {
                     const auto &submesh{loadData.submeshes[submeshIndex]};
 
-                    if (submesh.materialIndex >= materialHandles.size())
+                    if (submesh.materialIndex >= model.materials.size())
                     {
                         mOnWarningLog(std::format("submesh {}: material index {} out of range ({})",
                                                   submeshIndex, submesh.materialIndex,
-                                                  materialHandles.size()));
+                                                  model.materials.size()));
                         continue;
                     }
 
@@ -415,7 +433,7 @@ namespace kailux
 
                     const CachedSubmesh entry{
                         meshHandle,
-                        materialHandles[submesh.materialIndex],
+                        model.materials[submesh.materialIndex],
                         submesh.boundingSphere,
                         submesh.localTransform,
                         submesh.name.empty() ? std::to_string(submeshIndex) : submesh.name

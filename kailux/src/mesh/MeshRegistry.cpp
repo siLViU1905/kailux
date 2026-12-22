@@ -110,6 +110,21 @@ namespace kailux
         return TryResize(context, transfers, vertices, indices);
     }
 
+    void MeshRegistry::Trim(const Context &context, TransferManager &transfers)
+    {
+        const auto trim{[](const FreeListZone &zone, vk::DeviceSize initial)
+        {
+            const auto occupied{zone.GetOccupiedExtent()};
+            if (occupied <= initial)
+                return initial;
+            return occupied <= zone.GetSize() / 2 ? occupied : zone.GetSize();
+        }};
+        const auto vertices{trim(mAssetVertexZone, kInitialVertexBytes)};
+        const auto indices{trim(mAssetIndexZone, kInitialIndexBytes)};
+        if (vertices != mAssetVertexZone.GetSize() || indices != mAssetIndexZone.GetSize())
+            TryResize(context, transfers, vertices, indices);
+    }
+
     bool MeshRegistry::TryResize(const Context &context, TransferManager &transfers,
                                  vk::DeviceSize vertexCapacity, vk::DeviceSize indexCapacity)
     {
