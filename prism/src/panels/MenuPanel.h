@@ -1,5 +1,6 @@
 #pragma once
 #include "Panel.h"
+#include "EngineSpecification.h"
 #include "../../kailux/src/utilities/ProcessMonitor.h"
 
 namespace kailux
@@ -24,6 +25,10 @@ namespace kailux
         using OnRenderScaleChange = std::move_only_function<void(float)>;
         void SetOnRenderScaleChange(OnRenderScaleChange&& callback);
 
+        using OnSimulationSamplesChange = std::move_only_function<void(uint32_t)>;
+        void SetOnSimulationSamplesChange(OnSimulationSamplesChange &&callback);
+        void SetSimulationMsaa(SimulationMsaa msaa);
+
         void SetPhysicsInfo(float lastUpdate, float tickRate);
         bool IsProfilerOpen() const;
         void SetProcessStats(const ProcessStats& stats);
@@ -36,6 +41,7 @@ namespace kailux
         void RenderProfilerWindow();
         void RenderDeviceInfo();
 
+        static void render_vram_stats(const VramStats &stats);
         static void render_shadow_quality(ShadowQualitySettings &quality);
         static void render_fog_settings(FogSettings &fog);
         static void render_lod_settings(const char *label, LodSettings &lod);
@@ -49,6 +55,8 @@ namespace kailux
 
         int mRenderScaleIndex{};
         OnRenderScaleChange mOnRenderScaleChange;
+        SimulationMsaa mSimulationMsaa;
+        OnSimulationSamplesChange mOnSimulationSamplesChange;
 
         struct PhysicsInfo
         {

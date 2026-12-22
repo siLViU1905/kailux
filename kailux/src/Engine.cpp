@@ -187,6 +187,11 @@ namespace kailux
         mCameraController.ToggleMouseLook(scene);
     }
 
+    VramStats Engine::GetVramStats() const
+    {
+        return mRenderer.GetVramStats();
+    }
+
     const Context &Engine::GetContext() const
     {
         return mRenderer.GetContext();
@@ -205,6 +210,16 @@ namespace kailux
     void Engine::SetSimulationViewExtent(glm::ivec2 extent)
     {
         mRenderer.SetSimulationViewExtent(extent);
+    }
+
+    SimulationMsaa Engine::GetSimulationMsaa() const
+    {
+        return mRenderer.GetSimulationMsaa();
+    }
+
+    void Engine::SetSimulationSamples(uint32_t samples)
+    {
+        mRenderer.SetSimulationSamples(samples);
     }
 
     void Engine::SetSimulationViewActive(bool active)

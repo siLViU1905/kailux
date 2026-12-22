@@ -1,6 +1,7 @@
 #pragma once
 #include <bit>
 #include <functional>
+#include <unordered_set>
 
 #include "mesh/MeshRegistry.h"
 #include "physics/PhysicsRegistry.h"
@@ -42,6 +43,7 @@ namespace kailux
         struct CachedModel
         {
             std::vector<CachedSubmesh>    submeshes;
+            std::vector<MaterialHandle>   materials;
             Shared<const PhysicsMeshData> physics;
             uint32_t                      refCount{};
         };
@@ -65,6 +67,7 @@ namespace kailux
         bool IsCached(const std::filesystem::path &path) const;
 
         std::optional<CachedModel> Uncache(const std::filesystem::path &path);
+        std::vector<CachedModel> RetainSceneModels(const std::unordered_set<std::string> &paths);
 
         using OnLog = std::move_only_function<void(std::string_view)>;
         void SetOnInfoLog(OnLog &&callback);

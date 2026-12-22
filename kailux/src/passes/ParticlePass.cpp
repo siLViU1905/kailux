@@ -6,7 +6,7 @@ namespace kailux
     ParticlePass::ParticlePass() = default;
 
     ParticlePass::ParticlePass(ParticlePass &&other) noexcept : GraphicsPass(std::move(other)),
-                                                                mMultisampledPipeline(std::move(other.mMultisampledPipeline))
+                                                                mNoIdPipeline(std::move(other.mNoIdPipeline))
     {
     }
 
@@ -15,7 +15,7 @@ namespace kailux
         if (this != &other)
         {
             GraphicsPass::operator=(std::move(other));
-            mMultisampledPipeline = std::move(other.mMultisampledPipeline);
+            mNoIdPipeline = std::move(other.mNoIdPipeline);
         }
         return *this;
     }
@@ -38,20 +38,23 @@ namespace kailux
             kPushConstantRanges
         );
 
-        pass.mMultisampledPipeline = GraphicsPipeline::create(
-            context,
-            swapchain,
-            pass.mDescriptorLayout,
-            shaderInfo,
-            make_pipeline_info(swapchain, context.GetMaxUsableSampleCount(), false),
-            kPushConstantRanges
-        );
         return pass;
     }
 
-    void ParticlePass::Bind(vk::CommandBuffer cmd, bool multisampled) const
+    void ParticlePass::CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples)
     {
-        multisampled ? mMultisampledPipeline.Bind(cmd) : mPipeline.Bind(cmd);
+        GraphicsShaderInfo shaderInfo;
+        shaderInfo.emplace_back(vk::ShaderStageFlagBits::eVertex, kVertexShaderPath.data());
+        shaderInfo.emplace_back(vk::ShaderStageFlagBits::eFragment, kFragmentShaderPath.data());
+        mNoIdPipeline = GraphicsPipeline::create(
+            context, swapchain, mDescriptorLayout, shaderInfo,
+            make_pipeline_info(swapchain, samples, false), kPushConstantRanges
+        );
+    }
+
+    void ParticlePass::Bind(vk::CommandBuffer cmd, bool writeIds) const
+    {
+        writeIds ? mPipeline.Bind(cmd) : mNoIdPipeline.Bind(cmd);
     }
 
     PipelineInfo ParticlePass::make_pipeline_info(const Swapchain &swapchain, vk::SampleCountFlagBits samples, bool writeIds)

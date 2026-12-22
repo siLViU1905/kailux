@@ -18,7 +18,8 @@ namespace kailux
             PushImpl<kPushConstantRanges, Pcs...>(cmd, pcs...);
         }
 
-        void Bind(vk::CommandBuffer cmd, bool multisampled) const;
+        void CreateSimulationPipeline(const Context &context, const Swapchain &swapchain, vk::SampleCountFlagBits samples);
+        void Bind(vk::CommandBuffer cmd, bool writeIds) const;
 
     private:
         static constexpr std::string_view kVertexShaderPath = "shaders/particle_vertex_shader.glsl";
@@ -68,6 +69,6 @@ namespace kailux
 
         static PipelineInfo make_pipeline_info(const Swapchain &swapchain, vk::SampleCountFlagBits samples, bool writeIds);
 
-        GraphicsPipeline mMultisampledPipeline;
+        GraphicsPipeline mNoIdPipeline;
     };
 }

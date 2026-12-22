@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <deque>
 #include <list>
+#include <span>
 
 #include "MeshGeometry.h"
 #include "Vertex.h"
@@ -13,6 +14,8 @@
 
 namespace kailux
 {
+    class TransferManager;
+
     using MeshHandle = Handle;
 
     struct MeshView
@@ -51,10 +54,10 @@ namespace kailux
     class MeshRegistry
     {
     public:
-        static constexpr vk::DeviceSize kVertexAlignment  = sizeof(Vertex);
-        static constexpr vk::DeviceSize kBuiltinZoneSize  = (16 * 1024 * 1024 / kVertexAlignment) * kVertexAlignment;
-        static constexpr vk::DeviceSize kAssetZoneSize    = (1000 * 1024 * 1024 / kVertexAlignment) * kVertexAlignment;
-        static constexpr vk::DeviceSize kTotalSize        = kBuiltinZoneSize + kAssetZoneSize;
+        static constexpr vk::DeviceSize kVertexAlignment{sizeof(Vertex)};
+        static constexpr vk::DeviceSize kBuiltinZoneSize{16 * 1024 * 1024 / kVertexAlignment * kVertexAlignment};
+        static constexpr vk::DeviceSize kInitialVertexBytes{64 * 1024 * 1024 / kVertexAlignment * kVertexAlignment};
+        static constexpr vk::DeviceSize kInitialIndexBytes{32 * 1024 * 1024};
 
         using IndexType = uint32_t;
 
@@ -63,10 +66,15 @@ namespace kailux
         static MeshRegistry  create(const Context &context,
                                    vk::CommandBuffer cmd,
                                    std::vector<Buffer> &stagingBuffers);
+        bool TryReserve(const Context &context, TransferManager &transfers,
+                        std::span<const vk::DeviceSize> vertexSizes, std::span<const vk::DeviceSize> indexSizes);
+        void Trim(const Context &context, TransferManager &transfers);
+
         void                  Destroy(MeshHandle handle);
         MeshView              View(MeshHandle handle, uint32_t lod = 0) const;
         void                  Bind(vk::CommandBuffer cmd) const;
         uint32_t              GetMeshCount() const;
+        MeshMemoryStats       GetMemoryStats() const;
 
         LodInfo GetLodInfo(MeshHandle handle) const;
 
@@ -93,6 +101,9 @@ namespace kailux
             uint32_t lodCount{1};
             bool is_builtin{};
         };
+
+        bool TryResize(const Context &context, TransferManager &transfers,
+                       vk::DeviceSize vertexCapacity, vk::DeviceSize indexCapacity);
 
         MeshHandle AllocSlot();
         MeshHandle UploadInternal(std::span<const Vertex> vertices,

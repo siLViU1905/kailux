@@ -469,20 +469,20 @@ namespace kailux::texture_allocator
             uint32_t height, uint32_t mipLevels, vk::Format format, vk::ImageUsageFlags usage,
             vk::ImageAspectFlags aspect)
         {
+            Scoped<TextureMemoryPool::Allocation> allocation;
             auto image{create_image(context, width, height, mipLevels, format, usage, vk::SampleCountFlagBits::e1)};
-
-            const auto offset{pool.Alloc(image.getMemoryRequirements())};
-            if (!offset)
+            allocation = pool.Alloc(context, image.getMemoryRequirements());
+            if (!allocation)
                 return std::nullopt;
 
-            image.bindMemory(pool.GetMemory(), *offset);
+            image.bindMemory(allocation->GetMemory(), allocation->GetOffset());
 
             auto imageView = create_view(context, *image, mipLevels, format, aspect);
             auto sampler = create_sampler(context, mipLevels);
 
             return Texture{
                 std::move(image),
-                *offset,
+                std::move(allocation),
                 std::move(imageView),
                 std::move(sampler)
             };

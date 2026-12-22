@@ -25,12 +25,12 @@ namespace kailux::buffer_allocator
 
     Buffer alloc_vertex(const Context &context, vk::DeviceSize size)
     {
-        return alloc_local(context, size, vk::BufferUsageFlagBits::eVertexBuffer);
+        return alloc_local(context, size, vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eTransferSrc);
     }
 
     Buffer alloc_index(const Context &context, vk::DeviceSize size)
     {
-        return alloc_local(context, size, vk::BufferUsageFlagBits::eIndexBuffer);
+        return alloc_local(context, size, vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferSrc);
     }
 
     Buffer alloc_staging(const Context &context, vk::DeviceSize size)

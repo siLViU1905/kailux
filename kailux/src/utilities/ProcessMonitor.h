@@ -4,21 +4,25 @@
 #include <cstdint>
 #include <optional>
 
+#include "VramStats.h"
+
 namespace kailux
 {
     struct ProcessStats
     {
-        std::optional<float>    cpuPercent;
-        std::optional<uint64_t> residentBytes;
-        std::optional<uint64_t> vramBytes;
+        std::optional<float>     cpuPercent;
+        std::optional<uint64_t>  residentBytes;
+        std::optional<uint64_t>  vramBytes;
+        uint64_t                 peakVramBytes{};
+        std::optional<VramStats> vram;
     };
 
-    class Context;
+    class Engine;
 
     class ProcessMonitor
     {
     public:
-        const ProcessStats& Update(const Context& context, bool active);
+        const ProcessStats& Update(const Engine& engine, bool active);
 
     private:
         using Clock = std::chrono::steady_clock;

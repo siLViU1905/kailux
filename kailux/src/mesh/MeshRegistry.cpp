@@ -1,5 +1,8 @@
 #include "MeshRegistry.h"
-#include <numbers>
+#include <algorithm>
+#include <limits>
+
+#include "TransferManager.h"
 
 namespace kailux
 {
@@ -42,13 +45,13 @@ namespace kailux
                                       std::vector<Buffer> &stagingBuffers)
     {
         MeshRegistry registry;
-        registry.mVertexBuffer = buffer_allocator::alloc_vertex(context, kTotalSize);
-        registry.mIndexBuffer = buffer_allocator::alloc_index(context, kTotalSize / 2);
+        registry.mVertexBuffer = buffer_allocator::alloc_vertex(context, kBuiltinZoneSize + kInitialVertexBytes);
+        registry.mIndexBuffer = buffer_allocator::alloc_index(context, kBuiltinZoneSize / 2 + kInitialIndexBytes);
 
         registry.mBuiltinVertexZone = {0, kBuiltinZoneSize, 0};
         registry.mBuiltinIndexZone = {0, kBuiltinZoneSize / 2, 0};
-        registry.mAssetVertexZone = FreeListZone::create(kBuiltinZoneSize, kAssetZoneSize);
-        registry.mAssetIndexZone = FreeListZone::create(kBuiltinZoneSize / 2, kAssetZoneSize / 2);
+        registry.mAssetVertexZone = FreeListZone::create(kBuiltinZoneSize, kInitialVertexBytes);
+        registry.mAssetIndexZone = FreeListZone::create(kBuiltinZoneSize / 2, kInitialIndexBytes);
 
         auto uploadShape = [&](auto genFn, MeshHandle &out)
         {
@@ -64,6 +67,97 @@ namespace kailux
         uploadShape([]() { return mesh_geometry::generate_torus(); }, registry.mBuiltins.torus);
 
         return registry;
+    }
+
+    bool MeshRegistry::TryReserve(const Context &context, TransferManager &transfers,
+                                  std::span<const vk::DeviceSize> vertexSizes,
+                                  std::span<const vk::DeviceSize> indexSizes)
+    {
+        const auto vertices{mAssetVertexZone.RequiredCapacity(vertexSizes, sizeof(Vertex))};
+        const auto indices{mAssetIndexZone.RequiredCapacity(indexSizes, sizeof(IndexType))};
+        if (vertices == mAssetVertexZone.GetSize() && indices == mAssetIndexZone.GetSize())
+            return true;
+
+        const auto properties{context.GetPhysicalDevice().getProperties2<
+            vk::PhysicalDeviceProperties2, vk::PhysicalDeviceMaintenance3Properties,
+            vk::PhysicalDeviceMaintenance4Properties>()};
+        const auto limit{std::min(properties.get<vk::PhysicalDeviceMaintenance3Properties>().maxMemoryAllocationSize,
+                                  properties.get<vk::PhysicalDeviceMaintenance4Properties>().maxBufferSize)};
+        if (limit < kBuiltinZoneSize)
+            return false;
+
+        const auto maxVertices{std::min<vk::DeviceSize>(limit / sizeof(Vertex), std::numeric_limits<int32_t>::max())
+                               * sizeof(Vertex) - kBuiltinZoneSize};
+        const auto maxIndices{std::min<vk::DeviceSize>(limit / sizeof(IndexType), std::numeric_limits<uint32_t>::max())
+                              * sizeof(IndexType) - kBuiltinZoneSize / 2};
+        if (vertices > maxVertices || indices > maxIndices)
+            return false;
+
+        const auto grow{[](vk::DeviceSize current, vk::DeviceSize required, vk::DeviceSize maximum)
+        {
+            return required > current ? std::min(maximum, std::max(required, current * 2)) : current;
+        }};
+        const auto vertexCapacity{grow(mAssetVertexZone.GetSize(), vertices, maxVertices)};
+        const auto indexCapacity{grow(mAssetIndexZone.GetSize(), indices, maxIndices)};
+        if (TryResize(context, transfers, vertexCapacity, indexCapacity))
+            return true;
+
+        if (transfers.HasPending())
+            transfers.Drain(context);
+        else if (vertexCapacity == vertices && indexCapacity == indices)
+            return false;
+
+        return TryResize(context, transfers, vertices, indices);
+    }
+
+    void MeshRegistry::Trim(const Context &context, TransferManager &transfers)
+    {
+        const auto trim{[](const FreeListZone &zone, vk::DeviceSize initial)
+        {
+            const auto occupied{zone.GetOccupiedExtent()};
+            if (occupied <= initial)
+                return initial;
+            return occupied <= zone.GetSize() / 2 ? occupied : zone.GetSize();
+        }};
+        const auto vertices{trim(mAssetVertexZone, kInitialVertexBytes)};
+        const auto indices{trim(mAssetIndexZone, kInitialIndexBytes)};
+        if (vertices != mAssetVertexZone.GetSize() || indices != mAssetIndexZone.GetSize())
+            TryResize(context, transfers, vertices, indices);
+    }
+
+    bool MeshRegistry::TryResize(const Context &context, TransferManager &transfers,
+                                 vk::DeviceSize vertexCapacity, vk::DeviceSize indexCapacity)
+    {
+        std::vector<TransferManager::BufferReplacement> replacements;
+        const auto prepare{[&](Buffer &current, Buffer replacement, auto offset, auto count, vk::DeviceSize stride)
+        {
+            replacements.push_back({current, std::move(replacement), {}});
+            auto &buffer{replacements.back()};
+            buffer.regions.reserve(mAllocs.size());
+            for (const auto &mesh : mAllocs)
+                if (mesh.*count)
+                    buffer.regions.emplace_back(mesh.*offset, mesh.*offset, (mesh.*count) * stride);
+        }};
+
+        try
+        {
+            if (vertexCapacity != mAssetVertexZone.GetSize())
+                prepare(mVertexBuffer, buffer_allocator::alloc_vertex(context, kBuiltinZoneSize + vertexCapacity),
+                        &MeshAlloc::vertexOffset, &MeshAlloc::vertexCount, sizeof(Vertex));
+            if (indexCapacity != mAssetIndexZone.GetSize())
+                prepare(mIndexBuffer, buffer_allocator::alloc_index(context, kBuiltinZoneSize / 2 + indexCapacity),
+                        &MeshAlloc::indexOffset, &MeshAlloc::indexCount, sizeof(IndexType));
+
+            transfers.ReplaceBuffers(context, replacements);
+        }
+        catch (const vk::OutOfDeviceMemoryError &)
+        {
+            return false;
+        }
+
+        mAssetVertexZone.Resize(vertexCapacity);
+        mAssetIndexZone.Resize(indexCapacity);
+        return true;
     }
 
     void MeshRegistry::Destroy(MeshHandle handle)
@@ -99,6 +193,16 @@ namespace kailux
     uint32_t MeshRegistry::GetMeshCount() const
     {
         return static_cast<uint32_t>(mAllocs.size());
+    }
+
+    MeshMemoryStats MeshRegistry::GetMemoryStats() const
+    {
+        return {
+            {mBuiltinVertexZone.cursor + mBuiltinIndexZone.cursor,
+             mBuiltinVertexZone.capacity + mBuiltinIndexZone.capacity},
+            mAssetVertexZone.GetStats(),
+            mAssetIndexZone.GetStats()
+        };
     }
 
     LodInfo MeshRegistry::GetLodInfo(MeshHandle handle) const

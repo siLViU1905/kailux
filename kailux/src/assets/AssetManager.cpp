@@ -102,6 +102,12 @@ namespace kailux
         mAssetPipeline.FlushCompletedUploads(scene);
         mMaterialTextureSystem.Update(scene);
         mDeferredResourceEraser.Tick();
+
+        if (mTrimGeometry && mMeshJobs.empty() && !mTransferManager.HasPending() && mAssetPipeline.IsIdle())
+        {
+            mMeshRegistry.Trim(mRenderer.GetContext(), mTransferManager);
+            mTrimGeometry = false;
+        }
     }
 
     bool AssetManager::LoadingState::IsReady() const
@@ -139,13 +145,27 @@ namespace kailux
 
     void AssetManager::QueueSceneMeshes(const Scene &scene, std::span<const MeshRequest> meshRequests)
     {
-        std::unordered_set<std::string> loadedPaths;
+        std::unordered_set<std::string> scenePaths;
+        for (const auto &request : meshRequests)
+            if (request.record.type == MeshType::Loaded)
+                scenePaths.insert(request.record.path);
+
+        const auto removed{mAssetPipeline.RetainSceneModels(scenePaths)};
+        if (!removed.empty())
+        {
+            mRenderer.WaitIdle();
+            mTransferManager.Poll(mRenderer.GetContext());
+            for (const auto &model : removed)
+                ReleaseModel(model);
+        }
+        mTrimGeometry = true;
+
         for (const auto &request : meshRequests)
         {
             auto pending{make_pending_mesh(scene, request)};
             if (pending.type == MeshType::Loaded
                 && !mAssetPipeline.IsCached(pending.path)
-                && loadedPaths.insert(pending.path).second
+                && scenePaths.erase(pending.path) != 0
             )
                 if (auto data = mesh_loader::load(pending.path))
                     pending.data = std::move(*data);
@@ -246,23 +266,23 @@ namespace kailux
         if (!source)
             return;
 
-        const auto model{mAssetPipeline.Uncache(source->path)};
-        if (!model)
-            return;
-
-        for (const auto &submesh : model->submeshes)
-        {
-            mMeshRegistry.Destroy(submesh.meshHandle);
-            UnregisterMaterial(submesh.materialHandle);
-        }
+        if (auto model{mAssetPipeline.Uncache(source->path)})
+            mDeferredResourceEraser.Enqueue([this, retired = std::move(*model)]()
+            {
+                if (mTransferManager.HasPending())
+                    mTransferManager.Drain(mRenderer.GetContext());
+                ReleaseModel(retired);
+                mTrimGeometry = true;
+            });
     }
 
-    void AssetManager::UnregisterMaterial(MaterialHandle handle)
+    void AssetManager::ReleaseModel(const AssetPipeline::CachedModel &model)
     {
-        mDeferredResourceEraser.Enqueue([this, handle]()
-        {
-            OnTextureSlotsFreed(mTextureRegistry.ReleaseMaterial(handle));
-        });
+        for (const auto &submesh : model.submeshes)
+            mMeshRegistry.Destroy(submesh.meshHandle);
+
+        for (const auto material : model.materials)
+            OnTextureSlotsFreed(mTextureRegistry.ReleaseMaterial(material));
     }
 
     void AssetManager::SetMaterialTexture(Scene &scene, entt::entity entity, TextureType type,

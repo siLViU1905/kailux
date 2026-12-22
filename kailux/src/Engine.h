@@ -91,6 +91,8 @@ namespace kailux
         void SetSceneViewExtent(glm::ivec2 extent);
         void SetSimulationViewExtent(glm::ivec2 extent);
         void SetSimulationViewActive(bool active);
+        SimulationMsaa GetSimulationMsaa() const;
+        void SetSimulationSamples(uint32_t samples);
         glm::ivec2  GetSceneViewExtent() const;
         ImTextureID GetSceneTextureId() const;
         ImTextureID GetSimulationTextureId() const;
@@ -98,6 +100,7 @@ namespace kailux
         void SetSceneViewportMousePos(uint32_t x, uint32_t y);
         void SetSelectedEntity(uint32_t entity);
         uint32_t GetPickedEntity() const;
+        VramStats GetVramStats() const;
 
         using OnImGuiRender = Renderer::OnImGuiRender;
         using OnLoadSceneRequest = SimulationSystem::OnLoadSceneRequest;

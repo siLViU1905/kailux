@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <span>
 
 #include "ComputeCulling.h"
@@ -12,6 +13,7 @@
 #include "passes/MainPass.h"
 #include "passes/OutlinePass.h"
 #include "passes/SkyboxPass.h"
+#include "utilities/VramStats.h"
 
 namespace kailux
 {
@@ -54,10 +56,11 @@ namespace kailux
         void SetSceneViewportMousePos(uint32_t x, uint32_t y);
         void SetSelectedEntity(uint32_t entity);
         uint32_t GetPickedEntity() const;
+        VramStats GetVramStats() const;
 
     private:
         void RecordMeshData(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
-        void RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const;
+        void RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const;
         void RecordGizmos(const Scene &scene, const FrameData &frame, const CommandRecorder &recorder) const;
         void RecordImGuiData(Scene &scene, const FrameData &frame);
         void RecordPicker(const FrameData &frame, const CommandRecorder &recorder) const;
@@ -87,6 +90,7 @@ namespace kailux
         ShadowRenderer   mShadowRenderer;
         FrameDataUpdater mFrameDataUpdater;
 
+        std::optional<vk::SampleCountFlagBits> mSimulationSamples;
         OnImGuiRender                         mOnImGuiRender;
         compute_pass_push_constants::MouseCords mSceneViewportMousePos{};
         graphics_pass_push_constants::Outline  mOutlineInfo{};

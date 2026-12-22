@@ -4,6 +4,7 @@
 #include "Context.h"
 #include "Core.h"
 #include "buffer/Buffer.h"
+#include "utilities/VramStats.h"
 
 namespace kailux
 {
@@ -46,6 +47,14 @@ namespace kailux
         void Bind(vk::CommandBuffer cmd) const;
 
         BuiltinGizmos GetBuiltins() const;
+
+        MemoryUsage GetMemoryUsage() const
+        {
+            return {
+                mBuiltinVertexZone.cursor + mBuiltinIndexZone.cursor,
+                mVertexBuffer.GetSize() + mIndexBuffer.GetSize()
+            };
+        }
 
     private:
         static constexpr vk::DeviceSize kVertexAlignment  = sizeof(GizmoVertex);

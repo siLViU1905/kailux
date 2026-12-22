@@ -1,5 +1,6 @@
 #include "MenuPanel.h"
 
+#include <format>
 #include <fstream>
 #include <span>
 #include <string>
@@ -95,6 +96,18 @@ namespace kailux
                 {
                     if (ImGui::Combo("Scale", &mRenderScaleIndex, kScaleLabels.data(), static_cast<int>(kScaleLabels.size())))
                         mOnRenderScaleChange(kScaleValues[mRenderScaleIndex]);
+                    ImGui::EndMenu();
+                }
+                if (ImGui::BeginMenu("Simulation MSAA"))
+                {
+                    for (const auto count : {1u, 2u, 4u, 8u})
+                    {
+                        if (!(mSimulationMsaa.supported & count))
+                            continue;
+                        const auto label{std::format("{}x", count)};
+                        if (ImGui::MenuItem(label.c_str(), nullptr, mSimulationMsaa.samples == count))
+                            mOnSimulationSamplesChange(count);
+                    }
                     ImGui::EndMenu();
                 }
                 ImGui::EndMenu();
@@ -218,6 +231,16 @@ namespace kailux
         mOnRenderScaleChange = std::move(callback);
     }
 
+    void MenuPanel::SetOnSimulationSamplesChange(OnSimulationSamplesChange &&callback)
+    {
+        mOnSimulationSamplesChange = std::move(callback);
+    }
+
+    void MenuPanel::SetSimulationMsaa(SimulationMsaa msaa)
+    {
+        mSimulationMsaa = msaa;
+    }
+
     void MenuPanel::SetPhysicsInfo(float lastUpdate, float tickRate)
     {
         mPhysicsInfo = {lastUpdate, tickRate};
@@ -254,6 +277,7 @@ namespace kailux
 
         auto overlay = std::format("Frametime: {}", average);
 
+        ImGui::SetNextWindowSize({450.f, 620.f}, ImGuiCond_FirstUseEver);
         ImGui::Begin("Profiler", &mShowProfiler);
 
         ImGui::PlotLines("Frame Time", frameTimeHistory.data(), 100, offset, overlay.c_str(), 0.0f, 50.0f,
@@ -276,11 +300,105 @@ namespace kailux
         else
             ImGui::TextUnformatted("RAM (RSS): N/A");
         if (mProcessStats.vramBytes)
-            ImGui::Text("VRAM (est.): %.1f MiB", *mProcessStats.vramBytes / kBytesPerMiB);
+        {
+            ImGui::Text("VRAM (est.): %.1f MiB   Peak: %.1f MiB",
+                        *mProcessStats.vramBytes / kBytesPerMiB, mProcessStats.peakVramBytes / kBytesPerMiB);
+            ImGui::SetItemTooltip("Driver estimate sampled every 500 ms while the profiler is open.");
+        }
         else
             ImGui::TextUnformatted("VRAM (est.): N/A");
 
+        if (mProcessStats.vram)
+            render_vram_stats(*mProcessStats.vram);
+
         ImGui::End();
+    }
+
+    void MenuPanel::render_vram_stats(const VramStats &stats)
+    {
+        constexpr double kBytesPerMiB{1024.0 * 1024.0};
+        constexpr auto kFlags{ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV};
+
+        ImGui::SeparatorText("GPU memory (MiB)");
+        if (ImGui::BeginTable("VramUsage", 3, kFlags))
+        {
+            ImGui::TableSetupColumn("Resource", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("Used", ImGuiTableColumnFlags_WidthFixed, 78.f);
+            ImGui::TableSetupColumn("Reserved", ImGuiTableColumnFlags_WidthFixed, 90.f);
+            ImGui::TableHeadersRow();
+
+            const auto drawRow{[](const char *name, MemoryUsage usage, const char *hint = nullptr)
+            {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(name);
+                if (hint)
+                    ImGui::SetItemTooltip("%s", hint);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.2f", usage.usedBytes / kBytesPerMiB);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.2f", usage.reservedBytes / kBytesPerMiB);
+            }};
+
+            MemoryUsage total;
+            const auto row{[&](const char *name, MemoryUsage usage, const char *hint = nullptr)
+            {
+                drawRow(name, usage, hint);
+                total.usedBytes += usage.usedBytes;
+                total.reservedBytes += usage.reservedBytes;
+            }};
+            const auto dedicated{[&](const char *name, uint64_t bytes)
+            {
+                row(name, {bytes, bytes});
+            }};
+
+            row("Asset vertices", stats.meshes.vertices.usage);
+            row("Asset indices", stats.meshes.indices.usage);
+            row("Built-in meshes", stats.meshes.builtins);
+            const auto count{stats.textures.blocks.size()};
+            const auto textureLabel{std::format("Textures ({} block{})", count, count == 1 ? "" : "s")};
+            row(textureLabel.c_str(), stats.textures.usage);
+            row("Gizmos", stats.gizmos);
+            row("Particles", stats.particles, "Used counts slots assigned to emitters and bursts, including inactive particles.");
+            dedicated("Scene targets", stats.sceneTargetBytes);
+            dedicated("Simulation targets", stats.simulationTargetBytes);
+            dedicated("Directional shadows", stats.directionalShadowBytes);
+            dedicated("Point shadows", stats.pointShadowBytes);
+            dedicated("Skybox and IBL", stats.environmentBytes);
+            dedicated("Swapchain attachments", stats.swapchainAttachmentBytes);
+            dedicated("GPU culling", stats.cullingBytes);
+            drawRow("Tracked total", total, "Only the resources listed above are included. Presentation images,\n"
+                                           "driver overhead and host-side buffers are excluded.");
+            ImGui::EndTable();
+        }
+        ImGui::TextDisabled("Dedicated resources count as fully used.");
+
+        if (!ImGui::CollapsingHeader("Pool fragmentation") || !ImGui::BeginTable("VramPools", 4, kFlags))
+            return;
+
+        ImGui::TableSetupColumn("Pool", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Free MiB", ImGuiTableColumnFlags_WidthFixed, 84.f);
+        ImGui::TableSetupColumn("Largest MiB", ImGuiTableColumnFlags_WidthFixed, 100.f);
+        ImGui::TableSetupColumn("Frag.", ImGuiTableColumnFlags_WidthFixed, 63.f);
+        ImGui::TableHeadersRow();
+        const auto poolRow{[](const char *name, const MemoryPoolStats &pool)
+        {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(name);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", pool.freeBytes / kBytesPerMiB);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.2f", pool.largestFreeBlockBytes / kBytesPerMiB);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.1f%%", pool.GetFragmentationPercent());
+        }};
+        poolRow("Vertices", stats.meshes.vertices);
+        poolRow("Indices", stats.meshes.indices);
+        for (const auto &block : stats.textures.blocks)
+            poolRow(std::format("Texture #{}", block.id).c_str(), block.pool);
+        ImGui::EndTable();
+        ImGui::TextWrapped("Fragmentation measures the share of free memory outside the largest free block.");
     }
 
     void MenuPanel::RenderDeviceInfo()

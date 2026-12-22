@@ -74,7 +74,7 @@ namespace kailux
         static AssetPipeline::PendingMeshData make_pending_mesh(const Scene &scene, const MeshRequest &request);
         void PollMeshJobs();
         void CompleteMesh(AssetPipeline::PendingMeshData pending, mesh_loader::LoadResult result);
-        void UnregisterMaterial(MaterialHandle handle);
+        void ReleaseModel(const AssetPipeline::CachedModel &model);
         void OnTextureSlotsFreed(std::span<const uint32_t> textureSlots);
 
         Renderer                      &mRenderer;
@@ -86,6 +86,7 @@ namespace kailux
         MaterialTextureSystem          mMaterialTextureSystem;
         ThreadDispatcher              *pThreadDispatcher{};
         std::vector<MeshJob>           mMeshJobs;
+        bool                           mTrimGeometry{};
         OnLog                          mOnWarningLog;
     };
 }

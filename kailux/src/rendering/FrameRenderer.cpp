@@ -9,6 +9,7 @@
 #include "particles/ParticleSystem.h"
 #include "profiling/Profiling.h"
 #include "scene/Scene.h"
+#include "texture/TextureRegistry.h"
 
 namespace kailux
 {
@@ -88,6 +89,52 @@ namespace kailux
         return mFrameDataUpdater.GetPickedEntity();
     }
 
+    VramStats FrameRenderer::GetVramStats() const
+    {
+        const auto imageBytes{[device = mContext.GetDevice()](vk::Image image) -> uint64_t
+        {
+            return image ? device.getImageMemoryRequirements(image).size : 0;
+        }};
+        const auto targetBytes{[&](const RenderTarget &target)
+        {
+            uint64_t bytes{imageBytes(target.GetColorTexture().GetImage()) +
+                           imageBytes(target.GetDepthTexture().GetImage())};
+            if (target.IsMultisampled())
+                bytes += imageBytes(target.GetPresentedTexture().GetImage());
+            if (target.HasIdTexture())
+            {
+                bytes += imageBytes(target.GetIdTexture().GetImage());
+                if (target.IsMultisampled())
+                    bytes += imageBytes(target.GetResolvedIdTexture().GetImage());
+            }
+            return bytes;
+        }};
+
+        VramStats stats;
+        stats.meshes = mMeshRegistry.GetMemoryStats();
+        stats.textures = mTextureRegistry.GetMemoryStats();
+        stats.gizmos = mGizmoRegistry.GetMemoryUsage();
+        stats.particles = mParticleSystem.GetMemoryUsage();
+        stats.directionalShadowBytes = imageBytes(mShadowRenderer.GetDirectionalShadowMap().GetImage());
+        stats.pointShadowBytes = imageBytes(mShadowRenderer.GetPointShadowMap().GetImage());
+        stats.environmentBytes = imageBytes(mSkyboxPass.GetTexture().GetImage()) +
+                                 imageBytes(mSkyboxPass.GetIrradianceMapTexture().GetImage()) +
+                                 imageBytes(mSkyboxPass.GetPrefilteredEnvTexture().GetImage()) +
+                                 imageBytes(mSkyboxPass.GetBrdfLutTexture().GetImage());
+        stats.swapchainAttachmentBytes = imageBytes(mSwapchain.GetColorImage()) + imageBytes(mSwapchain.GetDepthImage());
+
+        for (uint32_t i{}; i < details::kFramesInFlight; ++i)
+        {
+            stats.sceneTargetBytes += targetBytes(mViewManager.GetSceneView(i));
+            stats.simulationTargetBytes += targetBytes(mViewManager.GetSimulationView(i));
+            const auto &frame{mFrames[i]};
+            stats.cullingBytes += frame.GetBatchCommandsBuffer().GetSize() +
+                                  frame.GetInstanceIdsBuffer().GetSize() +
+                                  frame.GetCullerCountBuffer().GetSize();
+        }
+        return stats;
+    }
+
     void FrameRenderer::SetOnImGuiRender(OnImGuiRender &&callback)
     {
         mOnImGuiRender = std::move(callback);
@@ -113,6 +160,15 @@ namespace kailux
         const auto simulationCamera{mViewManager.IsSimulationViewActive() ? scene.GetPrimaryCamera() : entt::null};
 
         KAILUX_PROFILE_CPU(CpuSection::RenderRecord);
+        if (simulationCamera != entt::null && mSimulationSamples != simulationView.GetInfo().samples)
+        {
+            const auto samples{simulationView.GetInfo().samples};
+            mMainPass.CreateSimulationPipeline(mContext, mSwapchain, samples);
+            mSkyboxPass.CreateSimulationPipeline(mContext, mSwapchain, samples);
+            mParticleSystem.CreateSimulationPipeline(mContext, mSwapchain, samples);
+            mSimulationSamples = samples;
+        }
+
         CommandRecorder recorder(frame.GetCommandBuffer());
         KAILUX_PROFILE_GPU_FRAME(recorder.GetCommandBuffer(), frameIndex);
 
@@ -154,10 +210,10 @@ namespace kailux
         );
     }
 
-    void FrameRenderer::RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool multisampled) const
+    void FrameRenderer::RecordSkybox(const FrameData &frame, const CommandRecorder &recorder, uint32_t cameraIndex, bool writeIds) const
     {
         const auto cmd = recorder.GetCommandBuffer();
-        mSkyboxPass.Bind(cmd, multisampled);
+        mSkyboxPass.Bind(cmd, writeIds);
         frame.GetSkyboxDescriptorSet().Bind(mSkyboxPass.GetPipeline(), cmd);
         mSkyboxPass.Push<uint32_t>(recorder.GetCommandBuffer(), cameraIndex);
 
@@ -305,13 +361,14 @@ namespace kailux
         recorder.SetViewport(extent);
         recorder.SetScissor(extent);
 
-        RecordMeshData(frame, recorder, details::kSimulationViewCameraIndex, false);
-        RecordSkybox(frame, recorder, details::kSimulationViewCameraIndex, simulationView.IsMultisampled());
+        const bool writeIds{simulationView.HasIdTexture()};
+        RecordMeshData(frame, recorder, details::kSimulationViewCameraIndex, writeIds);
+        RecordSkybox(frame, recorder, details::kSimulationViewCameraIndex, writeIds);
         mParticleSystem.Draw(
             recorder.GetCommandBuffer(),
             frameIndex,
             details::kSimulationViewCameraIndex,
-            simulationView.IsMultisampled()
+            writeIds
         );
         KAILUX_PROFILE_GPU_DRAWS(GpuSection::SimulationView, 1);
 
@@ -523,13 +580,14 @@ namespace kailux
         recorder.SetViewport(sceneExtent);
         recorder.SetScissor(sceneExtent);
 
-        RecordMeshData(frame, recorder, details::kSceneViewCameraIndex, true);
-        RecordSkybox(frame, recorder, details::kSceneViewCameraIndex, sceneView.IsMultisampled());
+        const bool writeIds{sceneView.HasIdTexture()};
+        RecordMeshData(frame, recorder, details::kSceneViewCameraIndex, writeIds);
+        RecordSkybox(frame, recorder, details::kSceneViewCameraIndex, writeIds);
         mParticleSystem.Draw(
             recorder.GetCommandBuffer(),
             frameIndex,
             details::kSceneViewCameraIndex,
-            sceneView.IsMultisampled()
+            writeIds
         );
         KAILUX_PROFILE_GPU_DRAWS(GpuSection::ScenePass, 1);
 

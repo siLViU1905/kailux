@@ -138,17 +138,7 @@ namespace kailux::details
 
     constexpr uint32_t kMaxTextureDimension{512};
 
-    //512x512 RGBA8, a full mip chain adds ~1/3 on top of mip 0 -> ~1.33 MiB
-    constexpr uint64_t kTextureBytesPerPixel{4};
-    constexpr uint64_t kMaxTextureBytes{
-        static_cast<uint64_t>(kMaxTextureDimension) * kMaxTextureDimension * kTextureBytesPerPixel * 4 / 3
-    };
-
-    //worst case: every material has all 5 maps
-    constexpr uint64_t kTexturesPerMaterial{5};
-    constexpr uint64_t kTexturePoolMaterialBudget{128};
-
-    constexpr uint64_t kTexturePoolSize{kMaxTextureBytes * kTexturesPerMaterial * kTexturePoolMaterialBudget};
+    constexpr uint64_t kTextureBlockSize{32 * 1024 * 1024};
 }
 
 namespace kailux::details

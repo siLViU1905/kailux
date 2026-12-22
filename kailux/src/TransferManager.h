@@ -1,4 +1,5 @@
 #pragma once
+#include <span>
 
 #include "Core.h"
 #include "Context.h"
@@ -41,6 +42,15 @@ namespace kailux
 
         using OnComplete = std::move_only_function<void()>;
 
+        struct BufferReplacement
+        {
+            Buffer                     &current;
+            Buffer                      replacement;
+            std::vector<vk::BufferCopy> regions;
+        };
+
+        void ReplaceBuffers(const Context &context, std::span<BufferReplacement> replacements);
+
         void EnqueueBuffer(
             const Context& context,
             OnRecord &&record,
@@ -67,7 +77,7 @@ namespace kailux
             OneTimeCommand                  transferCmd;
             OneTimeCommand                  graphicsCmd;
             vk::raii::Semaphore             semaphore;
-            std::vector<Buffer>             staging;
+            std::vector<Buffer>             retainedBuffers;
             std::move_only_function<void()> onComplete;
         };
         void SubmitTransfer(

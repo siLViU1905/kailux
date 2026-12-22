@@ -98,7 +98,7 @@ namespace kailux
 
     std::optional<AssetPipeline::CachedModel> AssetPipeline::Uncache(const std::filesystem::path &path)
     {
-        const auto it{mMeshCache.find(path.string())};
+        const auto it{mMeshCache.find(path.generic_string())};
         if (it == mMeshCache.end())
             return std::nullopt;
 
@@ -108,6 +108,25 @@ namespace kailux
         auto model{std::move(it->second)};
         mMeshCache.erase(it);
         return model;
+    }
+
+    std::vector<AssetPipeline::CachedModel> AssetPipeline::RetainSceneModels(const std::unordered_set<std::string> &paths)
+    {
+        std::vector<CachedModel> removed;
+        for (auto it{mMeshCache.begin()}; it != mMeshCache.end();)
+        {
+            if (paths.contains(it->first))
+            {
+                it->second.refCount = 0;
+                ++it;
+            }
+            else
+            {
+                removed.push_back(std::move(it->second));
+                it = mMeshCache.erase(it);
+            }
+        }
+        return removed;
     }
 
     void AssetPipeline::Poll(Scene &scene)
@@ -291,11 +310,11 @@ namespace kailux
 
     void AssetPipeline::ProcessLoadedMesh(Scene &scene, const PendingMeshData &data)
     {
-        const auto parentEntity{CreateParentMeshEntity(scene, data)};
         const auto now{clock::now()};
 
         if (const auto it{mMeshCache.find(data.path)}; it != mMeshCache.end())
         {
+            const auto parentEntity{CreateParentMeshEntity(scene, data)};
             auto &model{it->second};
             ++model.refCount;
 
@@ -334,9 +353,45 @@ namespace kailux
             return;
         }
 
-        const auto materialHandles{LoadAndRegisterMaterials(loadData.materials)};
+        std::vector<vk::DeviceSize> vertexSizes;
+        std::vector<vk::DeviceSize> indexSizes;
+        vertexSizes.reserve(loadData.submeshes.size());
+        indexSizes.reserve(loadData.submeshes.size());
+        for (const auto &submesh : loadData.submeshes)
+        {
+            if (submesh.materialIndex >= loadData.materials.size())
+                continue;
 
+            const auto &mesh{submesh.meshData};
+            if (mesh.vertices.empty() || mesh.indices.empty() || mesh.lods.size() >= details::kMaxGeometryLods)
+            {
+                mOnWarningLog(std::format("Invalid geometry in '{}', mesh not loaded", data.path));
+                return;
+            }
+
+            auto indexCount{mesh.indices.size()};
+            for (const auto &lod : mesh.lods)
+                indexCount += lod.indices.size();
+
+            vertexSizes.push_back(mesh.vertices.size() * sizeof(Vertex));
+            indexSizes.push_back(indexCount * sizeof(MeshRegistry::IndexType));
+        }
+
+        auto &meshRegistry{mMeshRegistry.get()};
+        if (vertexSizes.empty())
+        {
+            mOnWarningLog(std::format("No submeshes with valid materials in '{}'", data.path));
+            return;
+        }
+        if (!meshRegistry.TryReserve(mContext, mTransferManager, vertexSizes, indexSizes))
+        {
+            mOnWarningLog(std::format("Cannot reserve geometry buffers for '{}', mesh not loaded", data.path));
+            return;
+        }
+
+        const auto parentEntity{CreateParentMeshEntity(scene, data)};
         auto &model{mMeshCache[data.path]};
+        model.materials = LoadAndRegisterMaterials(loadData.materials);
         model.refCount = 1u;
         model.submeshes.reserve(loadData.submeshes.size());
 
@@ -346,18 +401,17 @@ namespace kailux
             mContext,
             [&](auto cmd) -> TransferManager::RecordResult
             {
-                auto &meshRegistry = mMeshRegistry.get();
                 TransferManager::RecordResult result;
 
                 for (uint32_t submeshIndex{}; submeshIndex < loadData.submeshes.size(); ++submeshIndex)
                 {
                     const auto &submesh{loadData.submeshes[submeshIndex]};
 
-                    if (submesh.materialIndex >= materialHandles.size())
+                    if (submesh.materialIndex >= model.materials.size())
                     {
                         mOnWarningLog(std::format("submesh {}: material index {} out of range ({})",
                                                   submeshIndex, submesh.materialIndex,
-                                                  materialHandles.size()));
+                                                  model.materials.size()));
                         continue;
                     }
 
@@ -368,18 +422,18 @@ namespace kailux
 
                     result.resources.emplace_back(
                         regions.vertexBuffer, regions.vertexOffset, regions.vertexSize,
-                        vk::PipelineStageFlagBits2::eVertexInput,
-                        vk::AccessFlagBits2::eVertexAttributeRead
+                        vk::PipelineStageFlagBits2::eVertexInput | vk::PipelineStageFlagBits2::eTransfer,
+                        vk::AccessFlagBits2::eVertexAttributeRead | vk::AccessFlagBits2::eTransferRead
                     );
                     result.resources.emplace_back(
                         regions.indexBuffer, regions.indexOffset, regions.indexSize,
-                        vk::PipelineStageFlagBits2::eVertexInput,
-                        vk::AccessFlagBits2::eIndexRead
+                        vk::PipelineStageFlagBits2::eVertexInput | vk::PipelineStageFlagBits2::eTransfer,
+                        vk::AccessFlagBits2::eIndexRead | vk::AccessFlagBits2::eTransferRead
                     );
 
                     const CachedSubmesh entry{
                         meshHandle,
-                        materialHandles[submesh.materialIndex],
+                        model.materials[submesh.materialIndex],
                         submesh.boundingSphere,
                         submesh.localTransform,
                         submesh.name.empty() ? std::to_string(submeshIndex) : submesh.name

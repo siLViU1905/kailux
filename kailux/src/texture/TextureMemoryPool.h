@@ -1,5 +1,7 @@
 #pragma once
-#include <optional>
+
+#include <memory>
+#include <vector>
 #include <vulkan/vulkan_raii.hpp>
 
 #include "Core.h"
@@ -11,22 +13,38 @@ namespace kailux
 
     class TextureMemoryPool
     {
+        struct Block
+        {
+            uint32_t               memoryTypeIndex{};
+            vk::raii::DeviceMemory memory{nullptr};
+            FreeListZone           zone;
+        };
+
     public:
+        class Allocation
+        {
+        public:
+            Allocation() = default;
+            Allocation(const Allocation &) = delete;
+            Allocation &operator=(const Allocation &) = delete;
+            ~Allocation();
+
+            vk::DeviceMemory GetMemory() const;
+            vk::DeviceSize GetOffset() const;
+
+        private:
+            friend class TextureMemoryPool;
+            Shared<Block>  mBlock;
+            vk::DeviceSize mOffset{};
+        };
+
         KAILUX_DECLARE_NON_COPYABLE_MOVABLE(TextureMemoryPool)
 
-        static TextureMemoryPool create(const Context& context, vk::DeviceSize size);
-
-        std::optional<vk::DeviceSize> Alloc(const vk::MemoryRequirements& requirements);
-        void                          Free(vk::DeviceSize offset);
-
-        vk::DeviceMemory GetMemory() const;
-        vk::DeviceSize   GetSize() const;
+        Scoped<Allocation> Alloc(const Context &context, const vk::MemoryRequirements &requirements);
+        TexturePoolStats GetStats() const;
 
     private:
-        void CreateMemory(const Context &context, vk::DeviceSize size);
-
-        vk::raii::DeviceMemory mMemory{nullptr};
-        uint32_t               mMemoryTypeIndex{~0u};
-        FreeListZone           mZone;
+        // Live textures own their blocks. The default textures keep block zero alive.
+        std::vector<std::weak_ptr<Block>> mBlocks;
     };
 }

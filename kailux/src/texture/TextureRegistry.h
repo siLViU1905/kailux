@@ -118,6 +118,11 @@ namespace kailux
         const Texture& GetAssetBrowserDirectoryIconTexture() const;
         const Texture& GetAssetBrowserFileIconTexture() const;
 
+        TexturePoolStats GetMemoryStats() const
+        {
+            return mTexturePool.GetStats();
+        }
+
         struct MaterialData
         {
             image_loader::ImageData albedoData;
