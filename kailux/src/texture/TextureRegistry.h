@@ -118,7 +118,7 @@ namespace kailux
         const Texture& GetAssetBrowserDirectoryIconTexture() const;
         const Texture& GetAssetBrowserFileIconTexture() const;
 
-        MemoryPoolStats GetMemoryStats() const
+        TexturePoolStats GetMemoryStats() const
         {
             return mTexturePool.GetStats();
         }

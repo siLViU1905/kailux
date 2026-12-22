@@ -73,17 +73,15 @@ namespace kailux
             return;
         }
 
-        const Block freed{*it};
-        mUsedBlocks.erase(it);
-
         const auto pos{std::ranges::lower_bound(
             mFreeBlocks,
-            freed.offset,
+            it->offset,
             {},
             &Block::offset
             )};
 
-        const auto inserted{mFreeBlocks.insert(pos, freed)};
+        mFreeBlocks.splice(pos, mUsedBlocks, it);
+        const auto inserted{it};
         const auto next{std::next(inserted)};
         if (next != mFreeBlocks.end()
             && inserted->offset + inserted->size == next->offset)

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace kailux
 {
@@ -25,6 +27,18 @@ namespace kailux
         }
     };
 
+    struct TextureBlockStats
+    {
+        std::size_t     id{};
+        MemoryPoolStats pool;
+    };
+
+    struct TexturePoolStats
+    {
+        MemoryUsage                    usage;
+        std::vector<TextureBlockStats> blocks;
+    };
+
     struct MeshMemoryStats
     {
         MemoryUsage     builtins;
@@ -34,16 +48,16 @@ namespace kailux
 
     struct VramStats
     {
-        MeshMemoryStats meshes;
-        MemoryPoolStats textures;
-        MemoryUsage     gizmos;
-        MemoryUsage     particles;
-        uint64_t        sceneTargetBytes{};
-        uint64_t        simulationTargetBytes{};
-        uint64_t        directionalShadowBytes{};
-        uint64_t        pointShadowBytes{};
-        uint64_t        environmentBytes{};
-        uint64_t        swapchainAttachmentBytes{};
-        uint64_t        cullingBytes{};
+        MeshMemoryStats  meshes;
+        TexturePoolStats textures;
+        MemoryUsage      gizmos;
+        MemoryUsage      particles;
+        uint64_t         sceneTargetBytes{};
+        uint64_t         simulationTargetBytes{};
+        uint64_t         directionalShadowBytes{};
+        uint64_t         pointShadowBytes{};
+        uint64_t         environmentBytes{};
+        uint64_t         swapchainAttachmentBytes{};
+        uint64_t         cullingBytes{};
     };
 }

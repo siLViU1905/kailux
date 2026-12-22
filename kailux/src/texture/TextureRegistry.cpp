@@ -1,5 +1,7 @@
 #include "TextureRegistry.h"
 
+#include <stdexcept>
+
 #include "TextureAllocator.h"
 #include "Log.h"
 
@@ -53,7 +55,6 @@ namespace kailux
     )
     {
         TextureRegistry registry;
-        registry.mTexturePool = TextureMemoryPool::create(context, details::kTexturePoolSize);
         registry.AllocResources();
         registry.CreateDefaultTextures(context);
         registry.mDefaultMaterialHandle = *registry.RegisterMaterial(
@@ -85,7 +86,7 @@ namespace kailux
 
     bool TextureRegistry::ReleaseTexture(TextureHandle handle)
     {
-        assert(handle.Valid() || handle.index < mMaterials.size());
+        assert(handle.Valid() && handle.index < mTextures.size());
 
         if (IsDefaultTexture(handle))
             return false;
@@ -95,10 +96,7 @@ namespace kailux
 
         if (--mTextureRefCount[handle.index] == 0)
         {
-            const auto poolOffset{mTextures[handle.index]->GetPoolOffset()};
-            mTextures[handle.index] = {};
-            if (poolOffset)
-                mTexturePool.Free(*poolOffset);
+            mTextures[handle.index].reset();
             mFreeTextureSlots.push_back(handle.index);
             return true;
         }
@@ -335,30 +333,16 @@ namespace kailux
 
     void TextureRegistry::CreateDefaultTextures(const Context &context)
     {
-        image_loader::ImageData data{};
-        data = {
-            1,
-            1,
-            1,
-            {191, 191, 191, 255}
-        };
-        mDefaultAlbedoIdx = RegisterTexture(*texture_allocator::create_from_image_data(context, mTexturePool, data))->index;
-
-        data = {
-            1,
-            1,
-            1,
-            {128, 128, 255, 255}
-        };
-       mDefaultNormalIdx = RegisterTexture(*texture_allocator::create_from_image_data(context, mTexturePool, data))->index;
-
-        data = {
-            1,
-            1,
-            1,
-            {255, 255, 255, 255}
-        };
-        mDefaultWhiteIdx = RegisterTexture(*texture_allocator::create_from_image_data(context, mTexturePool, data))->index;
+        const auto createDefault{[&](const image_loader::ImageData &data)
+        {
+            auto texture{texture_allocator::create_from_image_data(context, mTexturePool, data)};
+            if (!texture)
+                throw std::runtime_error("Cannot allocate the default textures");
+            return RegisterTexture(std::move(*texture)).value().index;
+        }};
+        mDefaultAlbedoIdx = createDefault({1, 1, 1, {191, 191, 191, 255}});
+        mDefaultNormalIdx = createDefault({1, 1, 1, {128, 128, 255, 255}});
+        mDefaultWhiteIdx = createDefault({1, 1, 1, {255, 255, 255, 255}});
     }
 
     void TextureRegistry::CreateAssetBrowserTextures(const Context &context, std::string_view directoryIconPath,

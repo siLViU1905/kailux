@@ -332,7 +332,9 @@ namespace kailux
             row("Asset vertices", stats.meshes.vertices.usage);
             row("Asset indices", stats.meshes.indices.usage);
             row("Built-in meshes", stats.meshes.builtins);
-            row("Texture pool", stats.textures.usage);
+            const auto count{stats.textures.blocks.size()};
+            const auto textureLabel{std::format("Textures ({} block{})", count, count == 1 ? "" : "s")};
+            row(textureLabel.c_str(), stats.textures.usage);
             row("Gizmos", stats.gizmos);
             row("Particles", stats.particles, "Used counts slots assigned to emitters and bursts, including inactive particles.");
             dedicated("Scene targets", stats.sceneTargetBytes);
@@ -370,7 +372,8 @@ namespace kailux
         }};
         poolRow("Vertices", stats.meshes.vertices);
         poolRow("Indices", stats.meshes.indices);
-        poolRow("Textures", stats.textures);
+        for (const auto &block : stats.textures.blocks)
+            poolRow(std::format("Texture #{}", block.id).c_str(), block.pool);
         ImGui::EndTable();
         ImGui::TextWrapped("Fragmentation measures the share of free memory outside the largest free block.");
     }

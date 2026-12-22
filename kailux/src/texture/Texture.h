@@ -1,7 +1,6 @@
 #pragma once
-#include <optional>
 
-#include "Core.h"
+#include "TextureMemoryPool.h"
 
 namespace kailux
 {
@@ -17,7 +16,7 @@ namespace kailux
         );
         Texture(
             vk::raii::Image &&image,
-            vk::DeviceSize poolOffset,
+            Scoped<TextureMemoryPool::Allocation> allocation,
             vk::raii::ImageView &&view,
             vk::raii::Sampler &&sampler
         );
@@ -26,14 +25,11 @@ namespace kailux
         vk::ImageView  GetImageView() const;
         vk::Sampler    GetSampler() const;
 
-        std::optional<vk::DeviceSize> GetPoolOffset() const;
-
     private:
-        vk::raii::Image        mImage;
-        vk::raii::ImageView    mImageView;
-        vk::raii::Sampler      mSampler;
-        vk::raii::DeviceMemory mMemory;
-
-        std::optional<vk::DeviceSize> mPoolOffset;
+        Scoped<TextureMemoryPool::Allocation> mAllocation;
+        vk::raii::DeviceMemory                mMemory{nullptr};
+        vk::raii::Image                       mImage{nullptr};
+        vk::raii::ImageView                   mImageView{nullptr};
+        vk::raii::Sampler                     mSampler{nullptr};
     };
 }

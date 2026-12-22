@@ -1,90 +1,96 @@
 #include "TextureMemoryPool.h"
 
+#include <algorithm>
+
 #include "Context.h"
 #include "Log.h"
 
 namespace kailux
 {
     TextureMemoryPool::TextureMemoryPool() = default;
+    TextureMemoryPool::TextureMemoryPool(TextureMemoryPool &&other) noexcept = default;
+    TextureMemoryPool &TextureMemoryPool::operator=(TextureMemoryPool &&other) noexcept = default;
 
-    TextureMemoryPool::TextureMemoryPool(TextureMemoryPool &&other) noexcept : mMemory(std::move(other.mMemory)),
-                                                                               mMemoryTypeIndex(other.mMemoryTypeIndex),
-                                                                               mZone(std::move(other.mZone))
+    TextureMemoryPool::Allocation::~Allocation()
     {
+        if (mBlock)
+            mBlock->zone.Free(mOffset);
     }
 
-    TextureMemoryPool & TextureMemoryPool::operator=(TextureMemoryPool &&other) noexcept
+    vk::DeviceMemory TextureMemoryPool::Allocation::GetMemory() const
     {
-        if (this != &other)
+        return *mBlock->memory;
+    }
+
+    vk::DeviceSize TextureMemoryPool::Allocation::GetOffset() const
+    {
+        return mOffset;
+    }
+
+    Scoped<TextureMemoryPool::Allocation> TextureMemoryPool::Alloc(
+        const Context &context, const vk::MemoryRequirements &requirements)
+    {
+        auto allocation{create_scoped<Allocation>()};
+        auto empty{mBlocks.end()};
+        for (auto it{mBlocks.begin()}; it != mBlocks.end(); ++it)
         {
-            mMemory = std::move(other.mMemory);
-            mMemoryTypeIndex = other.mMemoryTypeIndex;
-            mZone = std::move(other.mZone);
+            auto block{it->lock()};
+            if (!block)
+            {
+                if (empty == mBlocks.end())
+                    empty = it;
+                continue;
+            }
+
+            if (!(requirements.memoryTypeBits & (1u << block->memoryTypeIndex)))
+                continue;
+
+            if (const auto offset{block->zone.TryAlloc(requirements.size, requirements.alignment)})
+            {
+                allocation->mBlock = std::move(block);
+                allocation->mOffset = *offset;
+                return allocation;
+            }
         }
-        return *this;
-    }
 
-    TextureMemoryPool TextureMemoryPool::create(const Context &context, vk::DeviceSize size)
-    {
-        TextureMemoryPool pool;
-        pool.CreateMemory(context, size);
-        return pool;
-    }
+        const auto size{std::max<vk::DeviceSize>(details::kTextureBlockSize, requirements.size)};
+        auto block{create_shared<Block>()};
+        block->memoryTypeIndex = context.FindMemoryType(
+            requirements.memoryTypeBits, vk::MemoryPropertyFlagBits::eDeviceLocal);
+        try
+        {
+            block->memory = {context.GetRAIIDevice(), vk::MemoryAllocateInfo{size, block->memoryTypeIndex}};
+        }
+        catch (const vk::OutOfDeviceMemoryError &)
+        {
+            return {};
+        }
 
-    std::optional<vk::DeviceSize> TextureMemoryPool::Alloc(const vk::MemoryRequirements &requirements)
-    {
-        if (!(requirements.memoryTypeBits & (1u << mMemoryTypeIndex)))
-            return std::nullopt;
-
-        return mZone.TryAlloc(requirements.size, requirements.alignment);
-    }
-
-    void TextureMemoryPool::Free(vk::DeviceSize offset)
-    {
-        mZone.Free(offset);
-    }
-
-    vk::DeviceMemory TextureMemoryPool::GetMemory() const
-    {
-        return *mMemory;
-    }
-
-    vk::DeviceSize TextureMemoryPool::GetSize() const
-    {
-        return mZone.GetSize();
-    }
-
-    void TextureMemoryPool::CreateMemory(const Context &context, vk::DeviceSize size)
-    {
-        vk::ImageCreateInfo probeInfo{};
-        probeInfo.imageType = vk::ImageType::e2D;
-        probeInfo.format = vk::Format::eR8G8B8A8Unorm;
-        probeInfo.extent = vk::Extent3D{1, 1, 1};
-        probeInfo.mipLevels = 1;
-        probeInfo.arrayLayers = 1;
-        probeInfo.samples = vk::SampleCountFlagBits::e1;
-        probeInfo.tiling = vk::ImageTiling::eOptimal;
-        probeInfo.usage = vk::ImageUsageFlagBits::eSampled
-                          | vk::ImageUsageFlagBits::eTransferSrc
-                          | vk::ImageUsageFlagBits::eTransferDst;
-        probeInfo.sharingMode = vk::SharingMode::eExclusive;
-        probeInfo.initialLayout = vk::ImageLayout::eUndefined;
-
-        const vk::raii::Image probe{context.GetRAIIDevice(), probeInfo};
-        const auto requirements{probe.getMemoryRequirements()};
-
-        mMemoryTypeIndex = context.FindMemoryType(
-            requirements.memoryTypeBits,
-            vk::MemoryPropertyFlagBits::eDeviceLocal
-        );
-
-        mMemory = {
-            context.GetRAIIDevice(),
-            vk::MemoryAllocateInfo{size, mMemoryTypeIndex}
-        };
-
-        mZone = FreeListZone::create(0, size);
+        block->zone = FreeListZone::create(0, size);
+        allocation->mOffset = block->zone.Alloc(requirements.size, requirements.alignment);
+        allocation->mBlock = block;
+        if (empty != mBlocks.end())
+            *empty = block;
+        else
+            mBlocks.push_back(block);
 
         log::console.Debug("texture memory pool: allocated {} MiB", size / (1024 * 1024));
+        return allocation;
+    }
+
+    TexturePoolStats TextureMemoryPool::GetStats() const
+    {
+        TexturePoolStats stats;
+        for (size_t id{}; id < mBlocks.size(); ++id)
+        {
+            if (const auto block{mBlocks[id].lock()})
+            {
+                const auto pool{block->zone.GetStats()};
+                stats.blocks.push_back({id, pool});
+                stats.usage.usedBytes += pool.usage.usedBytes;
+                stats.usage.reservedBytes += pool.usage.reservedBytes;
+            }
+        }
+        return stats;
     }
 }
